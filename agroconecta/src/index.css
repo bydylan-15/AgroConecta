@@ -33,3 +33,14 @@
 .animate-fade-up {
   animation: slideUpFade 0.25s ease-out both;
 }
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(10, 46, 26, 0.55);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

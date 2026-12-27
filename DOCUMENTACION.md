@@ -72,6 +72,7 @@ AgroConecta/
         │   └── formatters.js              # Formato de moneda RD$ (DOP) y cálculo de días restantes
         ├── components/ui/
         │   ├── Navbar.jsx                 # Barra sticky, menú desplegable de perfil/cuentas y drawer móvil
+        │   ├── PerfilModal.jsx            # Modal nativo Mi Perfil (editar datos, subir foto y eliminar cuenta)
         │   └── Badge.jsx                  # Etiquetas reutilizables (green, yellow, red, blue, gray)
         └── pages/
             ├── Login.jsx                  # Pantalla dividida + acceso rápido demo en 1 clic

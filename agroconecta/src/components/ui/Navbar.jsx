@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import PerfilModal from './PerfilModal';
 import {
   Sprout,
   LogOut,
@@ -14,6 +15,7 @@ import {
   Tractor,
   Store,
   Check,
+  UserCog,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
@@ -23,28 +25,12 @@ const NAV_ITEMS = [
   { to: '/dashboard', label: 'Análisis y Sensores', icon: LayoutDashboard },
 ];
 
-const CUENTAS_DEMO = [
-  {
-    rol: 'agricultor',
-    titulo: 'Agricultor',
-    subtitulo: 'Finquita Valle Verde · productor@agro.do',
-    icon: Tractor,
-    badgeClass: 'bg-agro-100 text-agro-800',
-  },
-  {
-    rol: 'comprador',
-    titulo: 'Comprador',
-    subtitulo: 'Restaurante El Conuco · comprador@agro.do',
-    icon: Store,
-    badgeClass: 'bg-amber-100 text-amber-800',
-  },
-];
-
 export default function Navbar() {
-  const { user, userData, logout, entrarModoDemo } = useAuth();
+  const { user, userData, perfilesDemo, logout, entrarModoDemo } = useAuth();
   const navigate = useNavigate();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
+  const [modalPerfilAbierto, setModalPerfilAbierto] = useState(false);
   const perfilRef = useRef(null);
   const triggerRef = useRef(null);
   const menuPerfilRef = useRef(null);
@@ -146,241 +132,311 @@ export default function Navbar() {
     setMenuAbierto(false);
   };
 
+  const handleAbrirModalPerfil = () => {
+    setPerfilAbierto(false);
+    setMenuAbierto(false);
+    setModalPerfilAbierto(true);
+  };
+
+  const cuentasDemo = [
+    {
+      rol: 'agricultor',
+      titulo: 'Agricultor',
+      subtitulo: `${perfilesDemo?.agricultor?.nombre || 'Finquita Valle Verde'} · ${
+        perfilesDemo?.agricultor?.correo || 'productor@agro.do'
+      }`,
+      fotoUrl: perfilesDemo?.agricultor?.fotoUrl || '',
+      icon: Tractor,
+      badgeClass: 'bg-agro-100 text-agro-800',
+    },
+    {
+      rol: 'comprador',
+      titulo: 'Comprador',
+      subtitulo: `${perfilesDemo?.comprador?.nombre || 'Restaurante El Conuco'} · ${
+        perfilesDemo?.comprador?.correo || 'comprador@agro.do'
+      }`,
+      fotoUrl: perfilesDemo?.comprador?.fotoUrl || '',
+      icon: Store,
+      badgeClass: 'bg-amber-100 text-amber-800',
+    },
+  ];
+
   const esAgricultor = userData?.rol === 'agricultor';
   const RolIcon = esAgricultor ? Tractor : Store;
   const correoActual = userData?.correo || user?.email || '';
 
   return (
-    <header className="sticky top-0 z-50 bg-agro-950/95 backdrop-blur-md text-white border-b border-agro-800/80 shadow-sm">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
-        <Link to="/catalogo" className="flex items-center gap-2 shrink-0 group min-w-0">
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-agro-700/80 border border-agro-500/40 flex items-center justify-center group-hover:bg-agro-600 transition-colors shrink-0">
-            <Sprout className="w-4 h-4 sm:w-5 sm:h-5 text-agro-300" />
-          </div>
-          <div className="leading-tight min-w-0">
-            <div className="flex items-center gap-1.5 font-extrabold text-sm sm:text-base tracking-tight">
-              <span className="truncate">AgroConecta</span>
-              <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/30 px-1.5 py-0.5 rounded-md">
-                RD
+    <>
+      <header className="sticky top-0 z-50 bg-agro-950/95 backdrop-blur-md text-white border-b border-agro-800/80 shadow-sm">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <Link to="/catalogo" className="flex items-center gap-2 shrink-0 group min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-agro-700/80 border border-agro-500/40 flex items-center justify-center group-hover:bg-agro-600 transition-colors shrink-0">
+              <Sprout className="w-4 h-4 sm:w-5 sm:h-5 text-agro-300" />
+            </div>
+            <div className="leading-tight min-w-0">
+              <div className="flex items-center gap-1.5 font-extrabold text-sm sm:text-base tracking-tight">
+                <span className="truncate">AgroConecta</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/30 px-1.5 py-0.5 rounded-md">
+                  RD
+                </span>
+              </div>
+              <span className="hidden sm:block text-[11px] text-agro-200/75 font-medium">
+                Del campo al mercado
               </span>
             </div>
-            <span className="hidden sm:block text-[11px] text-agro-200/75 font-medium">
-              Del campo al mercado
-            </span>
-          </div>
-        </Link>
+          </Link>
 
-        {/* Desktop Nav */}
-        {userData && (
-          <nav className="hidden lg:flex items-center gap-1 bg-agro-900/70 border border-agro-800 rounded-xl p-1">
+          {/* Desktop Nav */}
+          {userData && (
+            <nav className="hidden lg:flex items-center gap-1 bg-agro-900/70 border border-agro-800 rounded-xl p-1">
+              {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) =>
+                    `flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      isActive
+                        ? 'bg-white text-agro-950 shadow-xs'
+                        : 'text-agro-100/85 hover:text-white hover:bg-agro-800/70'
+                    }`
+                  }
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
+          )}
+
+          {/* Right Actions: Profile Account Switcher + Mobile Menu */}
+          {userData && (
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div ref={perfilRef} className="relative">
+                <button
+                  ref={triggerRef}
+                  id={triggerId}
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={perfilAbierto}
+                  aria-controls={menuPerfilId}
+                  onClick={() => {
+                    setMenuAbierto(false);
+                    setPerfilAbierto((v) => !v);
+                  }}
+                  onKeyDown={handleTriggerKeyDown}
+                  className={`flex items-center gap-2 pl-2 pr-2.5 sm:pr-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-400 ${
+                    perfilAbierto
+                      ? 'bg-agro-800 border-agro-400/60 shadow-sm'
+                      : 'bg-agro-900/80 hover:bg-agro-800/90 border-agro-700/80'
+                  }`}
+                >
+                  {userData.fotoUrl ? (
+                    <img
+                      src={userData.fotoUrl}
+                      alt={userData.nombre}
+                      className="w-7 h-7 rounded-lg object-cover border border-agro-400/50 shrink-0"
+                    />
+                  ) : (
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                        esAgricultor ? 'bg-agro-600 text-white' : 'bg-amber-600 text-white'
+                      }`}
+                    >
+                      <RolIcon className="w-4 h-4" />
+                    </span>
+                  )}
+                  <span className="hidden sm:block leading-tight max-w-[140px]">
+                    <span className="block text-xs font-bold text-white truncate">{userData.nombre}</span>
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-agro-300">
+                      {userData.rol}
+                    </span>
+                  </span>
+                  <span className="sm:hidden text-xs font-bold capitalize text-white">{userData.rol}</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={`w-3.5 h-3.5 text-agro-200 transition-transform duration-150 shrink-0 ${
+                      perfilAbierto ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {perfilAbierto && (
+                  <div
+                    ref={menuPerfilRef}
+                    id={menuPerfilId}
+                    role="menu"
+                    aria-labelledby={triggerId}
+                    onKeyDown={handleMenuKeyDown}
+                    className="animate-fade-up absolute right-0 top-full mt-2 w-72 rounded-2xl bg-white text-slate-900 border border-tierra-200 shadow-xl p-2 z-50"
+                  >
+                    {/* Cuenta actual */}
+                    <div className="px-3 py-2.5 rounded-xl bg-tierra-50 border border-tierra-200/70">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          Cuenta actual
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                            esAgricultor
+                              ? 'bg-agro-100 text-agro-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {userData.rol}
+                        </span>
+                      </div>
+                      <p className="text-sm font-extrabold text-slate-900 truncate mt-1">
+                        {userData.nombre}
+                      </p>
+                      {correoActual && (
+                        <p className="text-xs text-slate-500 truncate">{correoActual}</p>
+                      )}
+                      {userData.ubicacion && (
+                        <p className="text-[11px] text-agro-700 font-medium mt-0.5">
+                          Zona: {userData.ubicacion}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Abrir modal Mi Perfil */}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleAbrirModalPerfil}
+                      className="mt-1.5 w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-800 hover:bg-agro-50 hover:text-agro-900 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-600/40"
+                    >
+                      <UserCog className="w-4 h-4 text-agro-700 shrink-0" />
+                      Mi perfil y editar cuenta
+                    </button>
+
+                    <hr aria-hidden="true" className="my-2 border-tierra-200" />
+
+                    {/* Cambiar de cuenta */}
+                    <div role="group" aria-label="Cambiar de cuenta" className="space-y-1">
+                      <p className="px-3 pt-0.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Cambiar de cuenta
+                      </p>
+                      {cuentasDemo.map(({ rol, titulo, subtitulo, fotoUrl, icon: Icon, badgeClass }) => {
+                        const activa = userData.rol === rol;
+                        return (
+                          <button
+                            key={rol}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={activa}
+                            onClick={() => handleCambiarCuenta(rol)}
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-600/40 ${
+                              activa
+                                ? 'bg-agro-50 text-agro-950'
+                                : 'text-slate-700 hover:bg-tierra-50'
+                            }`}
+                          >
+                            {fotoUrl ? (
+                              <img
+                                src={fotoUrl}
+                                alt={titulo}
+                                className="w-8 h-8 rounded-lg object-cover shrink-0 border border-tierra-200"
+                              />
+                            ) : (
+                              <span
+                                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${badgeClass}`}
+                              >
+                                <Icon className="w-4 h-4" />
+                              </span>
+                            )}
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs font-bold leading-tight">{titulo}</span>
+                              <span className="block text-[11px] text-slate-500 truncate">
+                                {subtitulo}
+                              </span>
+                            </span>
+                            {activa && (
+                              <Check aria-hidden="true" className="w-4 h-4 text-agro-700 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <hr aria-hidden="true" className="my-2 border-tierra-200" />
+
+                    {/* Cerrar sesión */}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      Cerrar sesión
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPerfilAbierto(false);
+                  setMenuAbierto((v) => !v);
+                }}
+                aria-label="Abrir menú de navegación"
+                aria-expanded={menuAbierto}
+                className="lg:hidden p-2 rounded-lg text-agro-100 hover:bg-agro-800 cursor-pointer"
+              >
+                {menuAbierto ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Mobile Drawer */}
+        {userData && menuAbierto && (
+          <div className="lg:hidden border-t border-agro-800 bg-agro-950 px-4 py-3 space-y-1.5 animate-fade-up">
+            <div className="px-3 py-2 rounded-lg bg-agro-900/70 text-xs text-agro-100 flex items-center justify-between mb-2">
+              <span className="truncate mr-2">
+                Perfil: <strong>{userData.nombre}</strong>
+              </span>
+              <span className="uppercase text-amber-300 font-bold shrink-0">{userData.rol}</span>
+            </div>
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
+                onClick={() => setMenuAbierto(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                    isActive
-                      ? 'bg-white text-agro-950 shadow-xs'
-                      : 'text-agro-100/85 hover:text-white hover:bg-agro-800/70'
+                  `flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                    isActive ? 'bg-white text-agro-950' : 'text-agro-100 hover:bg-agro-900'
                   }`
                 }
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-4 h-4" />
                 {label}
               </NavLink>
             ))}
-          </nav>
-        )}
-
-        {/* Right Actions: Profile Account Switcher + Mobile Menu */}
-        {userData && (
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div ref={perfilRef} className="relative">
-              <button
-                ref={triggerRef}
-                id={triggerId}
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={perfilAbierto}
-                aria-controls={menuPerfilId}
-                onClick={() => {
-                  setMenuAbierto(false);
-                  setPerfilAbierto((v) => !v);
-                }}
-                onKeyDown={handleTriggerKeyDown}
-                className={`flex items-center gap-2 pl-2 pr-2.5 sm:pr-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-400 ${
-                  perfilAbierto
-                    ? 'bg-agro-800 border-agro-400/60 shadow-sm'
-                    : 'bg-agro-900/80 hover:bg-agro-800/90 border-agro-700/80'
-                }`}
-              >
-                <span
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                    esAgricultor ? 'bg-agro-600 text-white' : 'bg-amber-600 text-white'
-                  }`}
-                >
-                  <RolIcon className="w-4 h-4" />
-                </span>
-                <span className="hidden sm:block leading-tight max-w-[140px]">
-                  <span className="block text-xs font-bold text-white truncate">{userData.nombre}</span>
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-agro-300">
-                    {userData.rol}
-                  </span>
-                </span>
-                <span className="sm:hidden text-xs font-bold capitalize text-white">{userData.rol}</span>
-                <ChevronDown
-                  aria-hidden="true"
-                  className={`w-3.5 h-3.5 text-agro-200 transition-transform duration-150 shrink-0 ${
-                    perfilAbierto ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {perfilAbierto && (
-                <div
-                  ref={menuPerfilRef}
-                  id={menuPerfilId}
-                  role="menu"
-                  aria-labelledby={triggerId}
-                  onKeyDown={handleMenuKeyDown}
-                  className="animate-fade-up absolute right-0 top-full mt-2 w-72 rounded-2xl bg-white text-slate-900 border border-tierra-200 shadow-xl p-2 z-50"
-                >
-                  {/* Cuenta actual */}
-                  <div className="px-3 py-2.5 rounded-xl bg-tierra-50 border border-tierra-200/70">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Cuenta actual
-                      </span>
-                      <span
-                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                          esAgricultor
-                            ? 'bg-agro-100 text-agro-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {userData.rol}
-                      </span>
-                    </div>
-                    <p className="text-sm font-extrabold text-slate-900 truncate mt-1">
-                      {userData.nombre}
-                    </p>
-                    {correoActual && (
-                      <p className="text-xs text-slate-500 truncate">{correoActual}</p>
-                    )}
-                    {userData.ubicacion && (
-                      <p className="text-[11px] text-agro-700 font-medium mt-0.5">
-                        Zona: {userData.ubicacion}
-                      </p>
-                    )}
-                  </div>
-
-                  <hr aria-hidden="true" className="my-2 border-tierra-200" />
-
-                  {/* Cambiar de cuenta */}
-                  <div role="group" aria-label="Cambiar de cuenta" className="space-y-1">
-                    <p className="px-3 pt-0.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Cambiar de cuenta
-                    </p>
-                    {CUENTAS_DEMO.map(({ rol, titulo, subtitulo, icon: Icon, badgeClass }) => {
-                      const activa = userData.rol === rol;
-                      return (
-                        <button
-                          key={rol}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={activa}
-                          onClick={() => handleCambiarCuenta(rol)}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-600/40 ${
-                            activa
-                              ? 'bg-agro-50 text-agro-950'
-                              : 'text-slate-700 hover:bg-tierra-50'
-                          }`}
-                        >
-                          <span
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${badgeClass}`}
-                          >
-                            <Icon className="w-4 h-4" />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-xs font-bold leading-tight">{titulo}</span>
-                            <span className="block text-[11px] text-slate-500 truncate">
-                              {subtitulo}
-                            </span>
-                          </span>
-                          {activa && (
-                            <Check aria-hidden="true" className="w-4 h-4 text-agro-700 shrink-0" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <hr aria-hidden="true" className="my-2 border-tierra-200" />
-
-                  {/* Cerrar sesión */}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
-                  >
-                    <LogOut className="w-4 h-4 shrink-0" />
-                    Cerrar sesión
-                  </button>
-                </div>
-              )}
-            </div>
-
             <button
               type="button"
-              onClick={() => {
-                setPerfilAbierto(false);
-                setMenuAbierto((v) => !v);
-              }}
-              aria-label="Abrir menú de navegación"
-              aria-expanded={menuAbierto}
-              className="lg:hidden p-2 rounded-lg text-agro-100 hover:bg-agro-800 cursor-pointer"
+              onClick={handleAbrirModalPerfil}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium text-agro-100 hover:bg-agro-900 cursor-pointer"
             >
-              {menuAbierto ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              <UserCog className="w-4 h-4" />
+              Mi perfil y editar cuenta
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              Cerrar sesión
             </button>
           </div>
         )}
-      </div>
+      </header>
 
-      {/* Mobile Drawer */}
-      {userData && menuAbierto && (
-        <div className="lg:hidden border-t border-agro-800 bg-agro-950 px-4 py-3 space-y-1.5 animate-fade-up">
-          <div className="px-3 py-2 rounded-lg bg-agro-900/70 text-xs text-agro-100 flex items-center justify-between mb-2">
-            <span className="truncate mr-2">
-              Perfil: <strong>{userData.nombre}</strong>
-            </span>
-            <span className="uppercase text-amber-300 font-bold shrink-0">{userData.rol}</span>
-          </div>
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              onClick={() => setMenuAbierto(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
-                  isActive ? 'bg-white text-agro-950' : 'text-agro-100 hover:bg-agro-900'
-                }`
-              }
-            >
-              <Icon className="w-4 h-4" />
-              {label}
-            </NavLink>
-          ))}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium text-rose-300 hover:bg-rose-500/15 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            Cerrar sesión
-          </button>
-        </div>
+      {modalPerfilAbierto && (
+        <PerfilModal abierto onCerrar={() => setModalPerfilAbierto(false)} />
       )}
-    </header>
+    </>
   );
 }
