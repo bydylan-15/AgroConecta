@@ -1,9 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { resetearProductosDemo } from '../../services/productosService';
-import { resetearComercioDemo } from '../../services/comercioService';
-import { isFirebaseConfigured } from '../../services/firebase';
 import {
   Sprout,
   LogOut,
@@ -11,10 +8,12 @@ import {
   ShoppingBag,
   FileText,
   PackageCheck,
-  RefreshCw,
-  RotateCcw,
   Menu,
   X,
+  ChevronDown,
+  Tractor,
+  Store,
+  Check,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
@@ -24,27 +23,132 @@ const NAV_ITEMS = [
   { to: '/dashboard', label: 'Análisis y Sensores', icon: LayoutDashboard },
 ];
 
+const CUENTAS_DEMO = [
+  {
+    rol: 'agricultor',
+    titulo: 'Agricultor',
+    subtitulo: 'Finquita Valle Verde · productor@agro.do',
+    icon: Tractor,
+    badgeClass: 'bg-agro-100 text-agro-800',
+  },
+  {
+    rol: 'comprador',
+    titulo: 'Comprador',
+    subtitulo: 'Restaurante El Conuco · comprador@agro.do',
+    icon: Store,
+    badgeClass: 'bg-amber-100 text-amber-800',
+  },
+];
+
 export default function Navbar() {
-  const { userData, logout, entrarModoDemo } = useAuth();
+  const { user, userData, logout, entrarModoDemo } = useAuth();
   const navigate = useNavigate();
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [perfilAbierto, setPerfilAbierto] = useState(false);
+  const perfilRef = useRef(null);
+  const triggerRef = useRef(null);
+  const menuPerfilRef = useRef(null);
+  const abrirPorTecladoRef = useRef(false);
+  const triggerId = useId();
+  const menuPerfilId = useId();
+
+  const cerrarPerfil = ({ restaurarFoco = false } = {}) => {
+    setPerfilAbierto(false);
+    if (restaurarFoco) {
+      triggerRef.current?.focus();
+    }
+  };
+
+  useEffect(() => {
+    if (!perfilAbierto) return;
+
+    if (abrirPorTecladoRef.current) {
+      abrirPorTecladoRef.current = false;
+      const firstItem = menuPerfilRef.current?.querySelector('button:not(:disabled)');
+      firstItem?.focus();
+    }
+
+    const handlePointerDown = (e) => {
+      if (perfilRef.current && !perfilRef.current.contains(e.target)) {
+        setPerfilAbierto(false);
+      }
+    };
+
+    const handleFocusIn = (e) => {
+      if (perfilRef.current && !perfilRef.current.contains(e.target)) {
+        setPerfilAbierto(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('focusin', handleFocusIn);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('focusin', handleFocusIn);
+    };
+  }, [perfilAbierto]);
+
+  const handleTriggerKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!perfilAbierto) {
+        abrirPorTecladoRef.current = true;
+        setPerfilAbierto(true);
+      } else {
+        const firstItem = menuPerfilRef.current?.querySelector('button:not(:disabled)');
+        firstItem?.focus();
+      }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (!perfilAbierto) {
+        abrirPorTecladoRef.current = true;
+      }
+    } else if (e.key === 'Escape' && perfilAbierto) {
+      e.preventDefault();
+      cerrarPerfil({ restaurarFoco: true });
+    }
+  };
+
+  const handleMenuKeyDown = (e) => {
+    const items = [...(menuPerfilRef.current?.querySelectorAll('button:not(:disabled)') || [])];
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement);
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cerrarPerfil({ restaurarFoco: true });
+    } else if (e.key === 'Tab') {
+      setPerfilAbierto(false);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(idx + 1) % items.length].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1].focus();
+    }
+  };
 
   const handleLogout = async () => {
     setMenuAbierto(false);
+    setPerfilAbierto(false);
     await logout();
     navigate('/login');
   };
 
-  const alternarRolDemo = () => {
-    const nuevoRol = userData?.rol === 'agricultor' ? 'comprador' : 'agricultor';
-    entrarModoDemo(nuevoRol);
+  const handleCambiarCuenta = (rol) => {
+    entrarModoDemo(rol);
+    setPerfilAbierto(false);
+    setMenuAbierto(false);
   };
 
-  const reiniciarDemo = () => {
-    resetearProductosDemo();
-    resetearComercioDemo();
-    window.location.reload();
-  };
+  const esAgricultor = userData?.rol === 'agricultor';
+  const RolIcon = esAgricultor ? Tractor : Store;
+  const correoActual = userData?.correo || user?.email || '';
 
   return (
     <header className="sticky top-0 z-50 bg-agro-950/95 backdrop-blur-md text-white border-b border-agro-800/80 shadow-sm">
@@ -88,52 +192,153 @@ export default function Navbar() {
           </nav>
         )}
 
-        {/* Right Actions */}
+        {/* Right Actions: Profile Account Switcher + Mobile Menu */}
         {userData && (
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={alternarRolDemo}
-              title="Alternar rol en vivo entre Agricultor y Comprador"
-              className={`flex items-center gap-1.5 text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
-                userData.rol === 'agricultor'
-                  ? 'bg-agro-600 hover:bg-agro-500 border-agro-400/50 text-white'
-                  : 'bg-amber-600 hover:bg-amber-500 border-amber-400/50 text-white'
-              }`}
-            >
-              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-              <span className="capitalize">{userData.rol}</span>
-            </button>
-
-            <span className="hidden xl:inline text-xs font-medium text-agro-100/90 max-w-[160px] truncate">
-              {userData.nombre}
-            </span>
-
-            {!isFirebaseConfigured && (
+            <div ref={perfilRef} className="relative">
               <button
+                ref={triggerRef}
+                id={triggerId}
                 type="button"
-                onClick={reiniciarDemo}
-                title="Restaurar datos iniciales de demostración"
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-agro-200 hover:text-white hover:bg-agro-800 border border-agro-800 transition-colors cursor-pointer"
+                aria-haspopup="menu"
+                aria-expanded={perfilAbierto}
+                aria-controls={menuPerfilId}
+                onClick={() => {
+                  setMenuAbierto(false);
+                  setPerfilAbierto((v) => !v);
+                }}
+                onKeyDown={handleTriggerKeyDown}
+                className={`flex items-center gap-2 pl-2 pr-2.5 sm:pr-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-400 ${
+                  perfilAbierto
+                    ? 'bg-agro-800 border-agro-400/60 shadow-sm'
+                    : 'bg-agro-900/80 hover:bg-agro-800/90 border-agro-700/80'
+                }`}
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Reiniciar</span>
+                <span
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                    esAgricultor ? 'bg-agro-600 text-white' : 'bg-amber-600 text-white'
+                  }`}
+                >
+                  <RolIcon className="w-4 h-4" />
+                </span>
+                <span className="hidden sm:block leading-tight max-w-[140px]">
+                  <span className="block text-xs font-bold text-white truncate">{userData.nombre}</span>
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-agro-300">
+                    {userData.rol}
+                  </span>
+                </span>
+                <span className="sm:hidden text-xs font-bold capitalize text-white">{userData.rol}</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`w-3.5 h-3.5 text-agro-200 transition-transform duration-150 shrink-0 ${
+                    perfilAbierto ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
-            )}
+
+              {perfilAbierto && (
+                <div
+                  ref={menuPerfilRef}
+                  id={menuPerfilId}
+                  role="menu"
+                  aria-labelledby={triggerId}
+                  onKeyDown={handleMenuKeyDown}
+                  className="animate-fade-up absolute right-0 top-full mt-2 w-72 rounded-2xl bg-white text-slate-900 border border-tierra-200 shadow-xl p-2 z-50"
+                >
+                  {/* Cuenta actual */}
+                  <div className="px-3 py-2.5 rounded-xl bg-tierra-50 border border-tierra-200/70">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Cuenta actual
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                          esAgricultor
+                            ? 'bg-agro-100 text-agro-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {userData.rol}
+                      </span>
+                    </div>
+                    <p className="text-sm font-extrabold text-slate-900 truncate mt-1">
+                      {userData.nombre}
+                    </p>
+                    {correoActual && (
+                      <p className="text-xs text-slate-500 truncate">{correoActual}</p>
+                    )}
+                    {userData.ubicacion && (
+                      <p className="text-[11px] text-agro-700 font-medium mt-0.5">
+                        Zona: {userData.ubicacion}
+                      </p>
+                    )}
+                  </div>
+
+                  <hr aria-hidden="true" className="my-2 border-tierra-200" />
+
+                  {/* Cambiar de cuenta */}
+                  <div role="group" aria-label="Cambiar de cuenta" className="space-y-1">
+                    <p className="px-3 pt-0.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Cambiar de cuenta
+                    </p>
+                    {CUENTAS_DEMO.map(({ rol, titulo, subtitulo, icon: Icon, badgeClass }) => {
+                      const activa = userData.rol === rol;
+                      return (
+                        <button
+                          key={rol}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={activa}
+                          onClick={() => handleCambiarCuenta(rol)}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-600/40 ${
+                            activa
+                              ? 'bg-agro-50 text-agro-950'
+                              : 'text-slate-700 hover:bg-tierra-50'
+                          }`}
+                        >
+                          <span
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${badgeClass}`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-xs font-bold leading-tight">{titulo}</span>
+                            <span className="block text-[11px] text-slate-500 truncate">
+                              {subtitulo}
+                            </span>
+                          </span>
+                          {activa && (
+                            <Check aria-hidden="true" className="w-4 h-4 text-agro-700 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <hr aria-hidden="true" className="my-2 border-tierra-200" />
+
+                  {/* Cerrar sesión */}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
+                  >
+                    <LogOut className="w-4 h-4 shrink-0" />
+                    Cerrar sesión
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
-              onClick={handleLogout}
-              title="Cerrar sesión"
-              className="hidden sm:inline-flex p-2 rounded-lg text-rose-300 hover:text-white hover:bg-rose-500/20 border border-transparent hover:border-rose-400/30 transition-colors cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMenuAbierto((v) => !v)}
+              onClick={() => {
+                setPerfilAbierto(false);
+                setMenuAbierto((v) => !v);
+              }}
               aria-label="Abrir menú de navegación"
+              aria-expanded={menuAbierto}
               className="lg:hidden p-2 rounded-lg text-agro-100 hover:bg-agro-800 cursor-pointer"
             >
               {menuAbierto ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -146,7 +351,9 @@ export default function Navbar() {
       {userData && menuAbierto && (
         <div className="lg:hidden border-t border-agro-800 bg-agro-950 px-4 py-3 space-y-1.5 animate-fade-up">
           <div className="px-3 py-2 rounded-lg bg-agro-900/70 text-xs text-agro-100 flex items-center justify-between mb-2">
-            <span className="truncate mr-2">Perfil: <strong>{userData.nombre}</strong></span>
+            <span className="truncate mr-2">
+              Perfil: <strong>{userData.nombre}</strong>
+            </span>
             <span className="uppercase text-amber-300 font-bold shrink-0">{userData.rol}</span>
           </div>
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
@@ -164,16 +371,6 @@ export default function Navbar() {
               {label}
             </NavLink>
           ))}
-          {!isFirebaseConfigured && (
-            <button
-              type="button"
-              onClick={reiniciarDemo}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium text-amber-300 hover:bg-agro-900 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Restaurar datos demo
-            </button>
-          )}
           <button
             type="button"
             onClick={handleLogout}

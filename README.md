@@ -2,7 +2,8 @@
 
 Plataforma web moderna orientada a conectar productores agrícolas con compradores, integrando panel de control, visualización de datos, gestión de pedidos e interfaz responsiva tipo PWA.
 
-🔗 **Demo en vivo:** [bydylan-15.github.io/AgroConecta](https://bydylan-15.github.io/AgroConecta/)
+🔗 **Demo en vivo:** [bydylan-15.github.io/AgroConecta](https://bydylan-15.github.io/AgroConecta/)  
+📘 **Documentación completa:** [DOCUMENTACION.md](./DOCUMENTACION.md)
 
 ---
 

@@ -132,7 +132,7 @@ export default function Login() {
               </button>
             </div>
             <p className="text-[11px] text-agro-800/80 mt-2">
-              También podrás alternar entre ambos roles con un clic desde la barra superior.
+              También podrás cambiar de cuenta entre Agricultor y Comprador desde el menú de perfil en la barra superior.
             </p>
           </div>
 
