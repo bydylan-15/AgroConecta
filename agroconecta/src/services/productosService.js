@@ -71,6 +71,9 @@ const DATOS_INICIALES = [
     categoria: 'Hortalizas',
     descripcion: 'Sacos curados y secos de alta durabilidad, seleccionados para supermercados y distribuidores.',
     precio: 48,
+    precioOriginal: 56,
+    rescateActivo: true,
+    descuentoPorcentaje: 15,
     unidad: 'kg',
     cantidad: 200,
     agricultorId: 'demo-agricultor',
@@ -237,4 +240,44 @@ export async function obtenerProductos() {
   const q = query(collection(db, 'productos'), orderBy('creadoEn', 'desc'));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function activarRescateProducto(producto, porcentaje = 15) {
+  const pct = Math.min(40, Math.max(5, Number(porcentaje) || 15));
+  const precioBase = Number(producto.precioOriginal || producto.precio);
+  const nuevoPrecio = Math.max(1, Math.round(precioBase * (1 - pct / 100)));
+  const cambios = {
+    precio: nuevoPrecio,
+    precioOriginal: precioBase,
+    rescateActivo: true,
+    descuentoPorcentaje: pct,
+  };
+
+  if (!isFirebaseConfigured) {
+    const lista = getLocalProductos().map((p) => (p.id === producto.id ? { ...p, ...cambios } : p));
+    localStorage.setItem(DEMO_KEY, JSON.stringify(lista));
+    return lista.find((p) => p.id === producto.id);
+  }
+
+  await updateDoc(doc(db, 'productos', producto.id), cambios);
+  return { ...producto, ...cambios };
+}
+
+export async function desactivarRescateProducto(producto) {
+  const precioRestaurado = Number(producto.precioOriginal || producto.precio);
+  const cambios = {
+    precio: precioRestaurado,
+    precioOriginal: null,
+    rescateActivo: false,
+    descuentoPorcentaje: 0,
+  };
+
+  if (!isFirebaseConfigured) {
+    const lista = getLocalProductos().map((p) => (p.id === producto.id ? { ...p, ...cambios } : p));
+    localStorage.setItem(DEMO_KEY, JSON.stringify(lista));
+    return lista.find((p) => p.id === producto.id);
+  }
+
+  await updateDoc(doc(db, 'productos', producto.id), cambios);
+  return { ...producto, ...cambios };
 }

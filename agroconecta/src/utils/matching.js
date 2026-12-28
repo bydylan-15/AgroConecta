@@ -1,5 +1,6 @@
 import { calcularDiasRestantes } from './formatters';
 import { normalizarTexto } from './constants';
+import { calcularScoreUbicacionRD, estimarTiempoTransporteRD } from './distanciasRD';
 
 export function calcularCompatibilidad(solicitud, oferta) {
   const razones = [];
@@ -28,15 +29,28 @@ export function calcularCompatibilidad(solicitud, oferta) {
       : `Cubre el ${Math.round(ratioCantidad * 100)}% del volumen requerido`
   );
 
-  const mismaZona =
-    Boolean(oferta.ubicacion && solicitud.ubicacion) &&
-    normalizarTexto(oferta.ubicacion) === normalizarTexto(solicitud.ubicacion);
-  const scoreUbicacion = mismaZona ? 20 : 8;
-  razones.push(
-    mismaZona
-      ? `Misma zona geográfica (${oferta.ubicacion})`
-      : `Zona distinta (${oferta.ubicacion || 'N/A'})`
+  // Puntaje geográfico progresivo con distancias reales en República Dominicana
+  const { score: scoreUbicacion, distanciaKm, nivel } = calcularScoreUbicacionRD(
+    oferta.ubicacion,
+    solicitud.ubicacion
   );
+  const tiempoEstimado = estimarTiempoTransporteRD(distanciaKm);
+
+  if (nivel === 'misma_zona') {
+    razones.push(`Misma zona geográfica (${oferta.ubicacion} · entrega local)`);
+  } else if (distanciaKm !== null) {
+    const etiquetaDistancia =
+      nivel === 'muy_cercana'
+        ? 'Zona muy cercana'
+        : nivel === 'cercana'
+        ? 'Cercanía favorable'
+        : nivel === 'media'
+        ? 'Distancia intermedia'
+        : 'Ruta larga';
+    razones.push(`${etiquetaDistancia} (${oferta.ubicacion} · ~${distanciaKm} km · ${tiempoEstimado})`);
+  } else {
+    razones.push(`Zona distinta (${oferta.ubicacion || 'N/A'})`);
+  }
 
   const diasRestantes = calcularDiasRestantes(oferta.fechaLimite);
   let scoreFecha = 5;
@@ -72,6 +86,8 @@ export function calcularCompatibilidad(solicitud, oferta) {
     ...oferta,
     vencido,
     diasRestantes,
+    distanciaKm,
+    tiempoEstimado,
     puntajeTotal,
     desglose: {
       precio: Math.round(scorePrecio),

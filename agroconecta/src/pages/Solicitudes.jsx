@@ -7,6 +7,8 @@ import {
   obtenerSolicitudes,
   enviarOferta,
   retirarOferta,
+  enviarContraoferta,
+  responderContraoferta,
   obtenerOfertasPorSolicitud,
   aceptarOfertaYCrearPedido,
 } from '../services/comercioService';
@@ -16,6 +18,7 @@ import { ordenarOfertasCompatibles } from '../utils/matching';
 import { formatDOP } from '../utils/formatters';
 import { PROVINCIAS_RD, UNIDADES_PRODUCTO, normalizarTexto } from '../utils/constants';
 import Badge from '../components/ui/Badge';
+import ProductorModal from '../components/ui/ProductorModal';
 import {
   Sparkles,
   CheckCircle2,
@@ -32,6 +35,7 @@ import {
   Undo2,
   RefreshCw,
   Star,
+  Handshake,
 } from 'lucide-react';
 
 const CRITERIOS = [
@@ -62,7 +66,9 @@ export default function Solicitudes() {
   const { userData } = useAuth();
   const location = useLocation();
   const [solicitudes, setSolicitudes] = useState([]);
+  const [todosProductos, setTodosProductos] = useState([]);
   const [misProductos, setMisProductos] = useState([]);
+  const [resenasLista, setResenasLista] = useState([]);
   const [ofertasMap, setOfertasMap] = useState({});
   const [reputacionMap, setReputacionMap] = useState({});
   const [cargando, setCargando] = useState(true);
@@ -82,15 +88,26 @@ export default function Solicitudes() {
   const [productoElegidoId, setProductoElegidoId] = useState('');
   const [precioOferta, setPrecioOferta] = useState('');
   const [cantidadOferta, setCantidadOferta] = useState('');
+
+  // Contraoferta rápida
+  const [contraofertaId, setContraofertaId] = useState(null);
+  const [precioContra, setPrecioContra] = useState('');
+  const [notaContra, setNotaContra] = useState('');
+
   const [toast, setToast] = useState(null);
   const [solACancelar, setSolACancelar] = useState(null);
+  const [productorModal, setProductorModal] = useState(null);
 
   const cancelDialogRef = useRef(null);
   const pressedOutsideRef = useRef(false);
   const cancelTituloId = useId();
 
   const obtenerDatosSolicitudes = useCallback(async () => {
-    const [sols, listaRes] = await Promise.all([obtenerSolicitudes(), obtenerResenas()]);
+    const [sols, listaRes, prods] = await Promise.all([
+      obtenerSolicitudes(),
+      obtenerResenas(),
+      obtenerProductos(),
+    ]);
     const resultadosOfertas = await Promise.all(
       sols.map(async (s) => {
         const rawOfertas = await obtenerOfertasPorSolicitud(s.id);
@@ -99,20 +116,22 @@ export default function Solicitudes() {
     );
     const prodsPropios =
       userData?.rol === 'agricultor'
-        ? (await obtenerProductos()).filter((p) => p.agricultorId === userData.uid && Number(p.cantidad) > 0)
+        ? prods.filter((p) => p.agricultorId === userData.uid && Number(p.cantidad) > 0)
         : [];
-    const repPorId = calcularResumenProductores(listaRes, []).porId;
-    return { sols, mapa: Object.fromEntries(resultadosOfertas), prodsPropios, repPorId };
+    const repPorId = calcularResumenProductores(listaRes, prods).porId;
+    return { sols, mapa: Object.fromEntries(resultadosOfertas), prodsPropios, prods, listaRes, repPorId };
   }, [userData]);
 
   const cargarTodo = useCallback(async () => {
     setCargando(true);
     setErrorCarga('');
     try {
-      const { sols, mapa, prodsPropios, repPorId } = await obtenerDatosSolicitudes();
+      const { sols, mapa, prodsPropios, prods, listaRes, repPorId } = await obtenerDatosSolicitudes();
       setSolicitudes(sols);
       setOfertasMap(mapa);
       setMisProductos(prodsPropios);
+      setTodosProductos(prods);
+      setResenasLista(listaRes);
       setReputacionMap(repPorId);
     } catch (err) {
       setErrorCarga(err?.message || 'No se pudieron cargar las solicitudes.');
@@ -124,11 +143,13 @@ export default function Solicitudes() {
   useEffect(() => {
     let activo = true;
     obtenerDatosSolicitudes()
-      .then(({ sols, mapa, prodsPropios, repPorId }) => {
+      .then(({ sols, mapa, prodsPropios, prods, listaRes, repPorId }) => {
         if (!activo) return;
         setSolicitudes(sols);
         setOfertasMap(mapa);
         setMisProductos(prodsPropios);
+        setTodosProductos(prods);
+        setResenasLista(listaRes);
         setReputacionMap(repPorId);
         setErrorCarga('');
       })
@@ -240,6 +261,50 @@ export default function Solicitudes() {
     }
   };
 
+  const handleEnviarContraoferta = async (e, ofertaId) => {
+    e.preventDefault();
+    if (procesando) return;
+    setProcesando(true);
+    try {
+      await enviarContraoferta(ofertaId, {
+        precioPropuesto: precioContra,
+        mensaje: notaContra,
+        compradorUid: userData.uid,
+      });
+      setContraofertaId(null);
+      setPrecioContra('');
+      setNotaContra('');
+      setToast({
+        tipo: 'ok',
+        texto: 'Contraoferta enviada al productor. Al aceptarla, el precio y puntaje se actualizarán al instante.',
+      });
+      await cargarTodo();
+    } catch (err) {
+      setToast({ tipo: 'err', texto: err?.message || 'No se pudo enviar la contraoferta.' });
+    } finally {
+      setProcesando(false);
+    }
+  };
+
+  const handleResponderContraoferta = async (ofertaId, aceptar) => {
+    if (procesando) return;
+    setProcesando(true);
+    try {
+      await responderContraoferta(ofertaId, aceptar, userData.uid);
+      setToast({
+        tipo: 'ok',
+        texto: aceptar
+          ? 'Contraoferta aceptada. El precio ofertado y el puntaje de compatibilidad se actualizaron.'
+          : 'Contraoferta rechazada. Se mantiene tu precio original.',
+      });
+      await cargarTodo();
+    } catch (err) {
+      setToast({ tipo: 'err', texto: err?.message || 'No se pudo responder la contraoferta.' });
+    } finally {
+      setProcesando(false);
+    }
+  };
+
   const handleRetirarOferta = async (ofertaId) => {
     if (procesando) return;
     setProcesando(true);
@@ -318,13 +383,13 @@ export default function Solicitudes() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-agro-700 mb-1">
-            Emparejamiento Inteligente Explicable
+            Emparejamiento Inteligente Explicable + Distancias Reales RD
           </p>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Solicitudes de Compra y Ofertas
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Cada oferta recibe una puntuación transparente de 0 a 100 con desglose por criterio para decidir mejor.
+            Puntaje 0–100 con distancia real entre provincias de RD, negociación por contraoferta y cierre atómico.
           </p>
         </div>
 
@@ -523,7 +588,9 @@ export default function Solicitudes() {
                             setProductoElegidoId(e.target.value);
                             if (prod) {
                               setPrecioOferta(prod.precio);
-                              setCantidadOferta(Math.min(Number(prod.cantidad), Number(sol.cantidadRequerida) || Number(prod.cantidad)));
+                              setCantidadOferta(
+                                Math.min(Number(prod.cantidad), Number(sol.cantidadRequerida) || Number(prod.cantidad))
+                              );
                             }
                           }}
                           className="border border-agro-300 rounded-xl px-3 py-2 text-sm bg-white"
@@ -632,9 +699,18 @@ export default function Solicitudes() {
 
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-extrabold text-base text-slate-900">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setProductorModal({
+                                          id: of.agricultorId,
+                                          nombre: of.agricultorNombre,
+                                        })
+                                      }
+                                      className="font-extrabold text-base text-slate-900 hover:text-agro-700 underline decoration-agro-300 underline-offset-2 cursor-pointer"
+                                    >
                                       {of.agricultorNombre}
-                                    </span>
+                                    </button>
                                     {reputacionMap[of.agricultorId]?.totalResenas > 0 && (
                                       <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md tabular-nums">
                                         <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
@@ -660,21 +736,45 @@ export default function Solicitudes() {
                                       {formatDOP(of.precioOfrecido)}/{of.unidad || unidadSol}
                                     </strong>{' '}
                                     · {of.ubicacion}
+                                    {of.distanciaKm !== null && of.distanciaKm !== undefined && (
+                                      <span className="text-xs text-slate-500">
+                                        {' '}
+                                        ({of.distanciaKm === 0 ? 'local' : `~${of.distanciaKm} km`})
+                                      </span>
+                                    )}
                                   </p>
                                 </div>
                               </div>
 
                               <div className="flex flex-wrap items-center gap-2">
                                 {esDuenioSolicitud && sol.estado === 'abierta' && of.estado === 'pendiente' && (
-                                  <button
-                                    type="button"
-                                    disabled={procesando}
-                                    onClick={() => handleAceptarOferta(sol, of)}
-                                    className="inline-flex items-center gap-2 bg-slate-900 hover:bg-agro-700 disabled:opacity-60 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors shadow-xs cursor-pointer"
-                                  >
-                                    <CheckCircle2 className="w-4 h-4" />
-                                    Aceptar oferta y crear pedido
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (contraofertaId === of.id) {
+                                          setContraofertaId(null);
+                                        } else {
+                                          setContraofertaId(of.id);
+                                          setPrecioContra(Math.max(1, Math.round(Number(of.precioOfrecido) * 0.92)));
+                                          setNotaContra('');
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1.5 border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-colors cursor-pointer"
+                                    >
+                                      <Handshake className="w-4 h-4" />
+                                      Contraofertar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={procesando}
+                                      onClick={() => handleAceptarOferta(sol, of)}
+                                      className="inline-flex items-center gap-2 bg-slate-900 hover:bg-agro-700 disabled:opacity-60 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors shadow-xs cursor-pointer"
+                                    >
+                                      <CheckCircle2 className="w-4 h-4" />
+                                      Aceptar oferta y crear pedido
+                                    </button>
+                                  </>
                                 )}
 
                                 {esMiOferta && sol.estado === 'abierta' && of.estado === 'pendiente' && (
@@ -690,6 +790,100 @@ export default function Solicitudes() {
                                 )}
                               </div>
                             </div>
+
+                            {/* Counteroffer Inline Form (Buyer) */}
+                            {contraofertaId === of.id && esDuenioSolicitud && (
+                              <form
+                                onSubmit={(e) => handleEnviarContraoferta(e, of.id)}
+                                className="animate-fade-up mt-3.5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
+                              >
+                                <div className="sm:col-span-3">
+                                  <input
+                                    required
+                                    type="number"
+                                    min="1"
+                                    step="0.5"
+                                    placeholder="Precio RD$/ud"
+                                    value={precioContra}
+                                    onChange={(e) => setPrecioContra(e.target.value)}
+                                    className="w-full border border-amber-300 rounded-xl px-3 py-2 text-xs bg-white tabular-nums"
+                                  />
+                                </div>
+                                <div className="sm:col-span-6">
+                                  <input
+                                    type="text"
+                                    maxLength={220}
+                                    placeholder="Ej. Si me lo dejas en este precio cerramos el lote completo hoy."
+                                    value={notaContra}
+                                    onChange={(e) => setNotaContra(e.target.value)}
+                                    className="w-full border border-amber-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                  />
+                                </div>
+                                <div className="sm:col-span-3 flex gap-1.5">
+                                  <button
+                                    type="submit"
+                                    disabled={procesando}
+                                    className="flex-1 bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs py-2 rounded-xl cursor-pointer disabled:opacity-60"
+                                  >
+                                    Enviar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setContraofertaId(null)}
+                                    className="px-2.5 py-2 border border-amber-300 bg-white text-slate-600 font-semibold text-xs rounded-xl cursor-pointer"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              </form>
+                            )}
+
+                            {/* Active Counteroffer Banner (visible to both Buyer and Farmer) */}
+                            {of.contraoferta && (
+                              <div
+                                className={`mt-3.5 p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs ${
+                                  of.contraoferta.estado === 'pendiente'
+                                    ? 'bg-amber-50 border-amber-200 text-amber-950'
+                                    : of.contraoferta.estado === 'aceptada'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                    : 'bg-stone-100 border-stone-200 text-stone-700'
+                                }`}
+                              >
+                                <div>
+                                  <p className="font-bold flex items-center gap-1.5">
+                                    <Handshake className="w-3.5 h-3.5 shrink-0" />
+                                    Contraoferta del comprador: {formatDOP(of.contraoferta.precioPropuesto)}/{of.unidad || unidadSol}{' '}
+                                    <span className="uppercase text-[10px] px-1.5 py-0.5 rounded-md bg-white/80 border border-current/20">
+                                      {of.contraoferta.estado}
+                                    </span>
+                                  </p>
+                                  {of.contraoferta.mensaje && (
+                                    <p className="mt-0.5 opacity-90">“{of.contraoferta.mensaje}”</p>
+                                  )}
+                                </div>
+
+                                {esMiOferta && of.contraoferta.estado === 'pendiente' && sol.estado === 'abierta' && (
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={procesando}
+                                      onClick={() => handleResponderContraoferta(of.id, true)}
+                                      className="px-3 py-1.5 rounded-lg bg-agro-700 hover:bg-agro-800 text-white font-bold cursor-pointer disabled:opacity-60"
+                                    >
+                                      Aceptar {formatDOP(of.contraoferta.precioPropuesto)}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={procesando}
+                                      onClick={() => handleResponderContraoferta(of.id, false)}
+                                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-rose-50 text-rose-700 font-bold cursor-pointer disabled:opacity-60"
+                                    >
+                                      Rechazar
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
                             {/* 4 Explainable Score Breakdown Bars */}
                             {of.desglose && (
@@ -738,6 +932,19 @@ export default function Solicitudes() {
             );
           })}
         </div>
+      )}
+
+      {/* Public Producer Profile Modal */}
+      {productorModal && (
+        <ProductorModal
+          abierto
+          onCerrar={() => setProductorModal(null)}
+          productorId={productorModal.id}
+          productorNombre={productorModal.nombre}
+          productos={todosProductos}
+          resenas={resenasLista}
+          reputacion={reputacionMap[productorModal.id] || null}
+        />
       )}
 
       {/* Native Confirmation Dialog for cancelling a buyer request */}

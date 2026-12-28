@@ -261,6 +261,92 @@ export async function retirarOferta(ofertaId, agricultorUid) {
   await updateDoc(doc(db, 'ofertas', ofertaId), { estado: 'retirada' });
 }
 
+export async function enviarContraoferta(ofertaId, { precioPropuesto, mensaje = '', compradorUid = null }) {
+  const precioNum = Number(precioPropuesto);
+  if (!Number.isFinite(precioNum) || precioNum <= 0) {
+    throw new Error('Ingresa un precio de contraoferta válido mayor a RD$ 0.');
+  }
+  const nota = String(mensaje || '').trim().slice(0, 220);
+  const contraoferta = {
+    precioPropuesto: precioNum,
+    mensaje: nota,
+    estado: 'pendiente',
+    compradorUid: compradorUid || '',
+    fecha: new Date().toISOString().split('T')[0],
+  };
+
+  if (!isFirebaseConfigured) {
+    initDemoComercio();
+    const ofs = safeJsonParse(localStorage.getItem(OF_KEY), []);
+    const target = ofs.find((o) => o.id === ofertaId);
+    if (!target) throw new Error('Oferta no encontrada.');
+    if (target.estado !== 'pendiente') {
+      throw new Error('Solo puedes contraofertar ofertas pendientes.');
+    }
+    const sols = safeJsonParse(localStorage.getItem(SOL_KEY), []);
+    const sol = sols.find((s) => s.id === target.solicitudId);
+    if (compradorUid && sol && sol.compradorId !== compradorUid) {
+      throw new Error('Solo el comprador dueño de la solicitud puede enviar una contraoferta.');
+    }
+    const updated = ofs.map((o) => (o.id === ofertaId ? { ...o, contraoferta } : o));
+    localStorage.setItem(OF_KEY, JSON.stringify(updated));
+    return updated.find((o) => o.id === ofertaId);
+  }
+
+  await updateDoc(doc(db, 'ofertas', ofertaId), { contraoferta });
+  return { id: ofertaId, contraoferta };
+}
+
+export async function responderContraoferta(ofertaId, aceptar, agricultorUid = null) {
+  if (!isFirebaseConfigured) {
+    initDemoComercio();
+    const ofs = safeJsonParse(localStorage.getItem(OF_KEY), []);
+    const target = ofs.find((o) => o.id === ofertaId);
+    if (!target || !target.contraoferta || target.contraoferta.estado !== 'pendiente') {
+      throw new Error('No hay una contraoferta pendiente por responder.');
+    }
+    if (agricultorUid && target.agricultorId !== agricultorUid) {
+      throw new Error('Solo el productor propietario de la oferta puede responder.');
+    }
+    const updated = ofs.map((o) => {
+      if (o.id !== ofertaId) return o;
+      if (aceptar) {
+        return {
+          ...o,
+          precioOfrecido: Number(o.contraoferta.precioPropuesto),
+          contraoferta: { ...o.contraoferta, estado: 'aceptada' },
+        };
+      }
+      return {
+        ...o,
+        contraoferta: { ...o.contraoferta, estado: 'rechazada' },
+      };
+    });
+    localStorage.setItem(OF_KEY, JSON.stringify(updated));
+    return updated.find((o) => o.id === ofertaId);
+  }
+
+  const ofertaRef = doc(db, 'ofertas', ofertaId);
+  await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(ofertaRef);
+    if (!snap.exists()) throw new Error('Oferta no encontrada.');
+    const data = snap.data();
+    if (!data.contraoferta || data.contraoferta.estado !== 'pendiente') {
+      throw new Error('No hay una contraoferta pendiente.');
+    }
+    if (aceptar) {
+      transaction.update(ofertaRef, {
+        precioOfrecido: Number(data.contraoferta.precioPropuesto),
+        contraoferta: { ...data.contraoferta, estado: 'aceptada' },
+      });
+    } else {
+      transaction.update(ofertaRef, {
+        contraoferta: { ...data.contraoferta, estado: 'rechazada' },
+      });
+    }
+  });
+}
+
 export async function obtenerOfertasPorSolicitud(solicitudId) {
   if (!isFirebaseConfigured) {
     initDemoComercio();

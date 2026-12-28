@@ -7,8 +7,15 @@ import {
   obtenerPedidos,
   actualizarEstadoPedido,
   cancelarSolicitud,
+  enviarContraoferta,
+  responderContraoferta,
 } from './comercioService';
-import { resetearProductosDemo, obtenerProductos } from './productosService';
+import {
+  resetearProductosDemo,
+  obtenerProductos,
+  activarRescateProducto,
+  desactivarRescateProducto,
+} from './productosService';
 
 const storageMock = (() => {
   let store = {};
@@ -88,5 +95,34 @@ describe('comercioService (flujo transaccional y permisos en modo demo)', () => 
     await cancelarSolicitud(sol.id, sol.compradorId);
     const sols = await obtenerSolicitudes();
     expect(sols.find((s) => s.id === sol.id).estado).toBe('cancelada');
+  });
+
+  it('permite negociación por contraoferta y actualiza el precio al aceptarla el agricultor', async () => {
+    const [sol] = await obtenerSolicitudes();
+    const [oferta] = await obtenerOfertasPorSolicitud(sol.id);
+
+    await enviarContraoferta(oferta.id, {
+      precioPropuesto: 39,
+      mensaje: 'Cerramos hoy mismo en Constanza',
+      compradorUid: sol.compradorId,
+    });
+
+    await expect(responderContraoferta(oferta.id, true, 'otro-agricultor')).rejects.toThrow(/propietario/i);
+    const actualizada = await responderContraoferta(oferta.id, true, oferta.agricultorId);
+    expect(actualizada.precioOfrecido).toBe(39);
+    expect(actualizada.contraoferta.estado).toBe('aceptada');
+  });
+
+  it('activa y desactiva descuento de Rescate de Cosecha (-15%) restaurando el precio original', async () => {
+    const [prod] = await obtenerProductos();
+    const precioOriginal = prod.precio;
+
+    const conRescate = await activarRescateProducto(prod, 15);
+    expect(conRescate.rescateActivo).toBe(true);
+    expect(conRescate.precio).toBe(Math.round(precioOriginal * 0.85));
+
+    const restaurado = await desactivarRescateProducto(conRescate);
+    expect(restaurado.rescateActivo).toBe(false);
+    expect(restaurado.precio).toBe(precioOriginal);
   });
 });

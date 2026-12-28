@@ -6,12 +6,16 @@ import {
   actualizarProducto,
   eliminarProducto,
   obtenerProductos,
+  activarRescateProducto,
+  desactivarRescateProducto,
   FALLBACK_IMAGEN_SVG,
 } from '../services/productosService';
 import { obtenerResenas, calcularResumenProductores } from '../services/resenasService';
 import { formatDOP, calcularDiasRestantes } from '../utils/formatters';
 import { CATEGORIAS_PRODUCTO, PROVINCIAS_RD, UNIDADES_PRODUCTO, normalizarTexto } from '../utils/constants';
 import Badge from '../components/ui/Badge';
+import MapaCosechasRD from '../components/ui/MapaCosechasRD';
+import ProductorModal from '../components/ui/ProductorModal';
 import {
   PlusCircle,
   MapPin,
@@ -27,6 +31,9 @@ import {
   AlertCircle,
   RefreshCw,
   Star,
+  Flame,
+  Map as MapIcon,
+  Percent,
 } from 'lucide-react';
 
 const CATEGORIAS = ['Todas', ...CATEGORIAS_PRODUCTO];
@@ -59,6 +66,8 @@ export default function Catalogo() {
   const [filtroTexto, setFiltroTexto] = useState(() => location.state?.filtroProductor || '');
   const [filtroZona, setFiltroZona] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('Todas');
+  const [soloRescate, setSoloRescate] = useState(false);
+  const [mostrarMapa, setMostrarMapa] = useState(false);
   const [mostrarForm, setMostrarForm] = useState(false);
   const [editandoId, setEditandoId] = useState(null);
   const [imagen, setImagen] = useState(null);
@@ -66,6 +75,7 @@ export default function Catalogo() {
   const [toast, setToast] = useState(null);
   const [loteAEliminar, setLoteAEliminar] = useState(null);
   const [eliminando, setEliminando] = useState(false);
+  const [productorModal, setProductorModal] = useState(null);
 
   const confirmDialogRef = useRef(null);
   const pressedOutsideRef = useRef(false);
@@ -177,6 +187,21 @@ export default function Catalogo() {
     }
   };
 
+  const handleToggleRescate = async (prod) => {
+    try {
+      if (prod.rescateActivo) {
+        await desactivarRescateProducto(prod);
+        mostrarAviso(`Descuento de rescate desactivado en "${prod.nombre}".`);
+      } else {
+        await activarRescateProducto(prod, 15);
+        mostrarAviso(`¡Rescate de cosecha (-15%) activado para "${prod.nombre}"!`);
+      }
+      await cargar();
+    } catch (err) {
+      mostrarAviso(err?.message || 'No se pudo actualizar el rescate de cosecha.', 'err');
+    }
+  };
+
   const confirmarEliminacion = async () => {
     if (!loteAEliminar || eliminando) return;
     setEliminando(true);
@@ -193,6 +218,14 @@ export default function Catalogo() {
     }
   };
 
+  const lotesRescate = useMemo(
+    () =>
+      productos.filter(
+        (p) => p.rescateActivo && Number(p.cantidad) > 0 && calcularDiasRestantes(p.fechaLimite) >= 0
+      ),
+    [productos]
+  );
+
   const filtrados = useMemo(() => {
     const queryNorm = normalizarTexto(filtroTexto);
     return productos.filter((p) => {
@@ -202,9 +235,10 @@ export default function Catalogo() {
         normalizarTexto(p.agricultorNombre || '').includes(queryNorm);
       const matchZona = filtroZona ? normalizarTexto(p.ubicacion) === normalizarTexto(filtroZona) : true;
       const matchCat = filtroCategoria === 'Todas' ? true : p.categoria === filtroCategoria;
-      return matchNombre && matchZona && matchCat;
+      const matchRescate = soloRescate ? Boolean(p.rescateActivo) : true;
+      return matchNombre && matchZona && matchCat && matchRescate;
     });
-  }, [productos, filtroTexto, filtroZona, filtroCategoria]);
+  }, [productos, filtroTexto, filtroZona, filtroCategoria, soloRescate]);
 
   const resumen = useMemo(() => {
     const activos = productos.filter((p) => Number(p.cantidad) > 0);
@@ -254,17 +288,70 @@ export default function Catalogo() {
           </p>
         </div>
 
-        {userData?.rol === 'agricultor' && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={mostrarForm ? () => setMostrarForm(false) : abrirNuevo}
-            className="inline-flex items-center gap-2 bg-agro-700 hover:bg-agro-800 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-sm transition-colors cursor-pointer"
+            onClick={() => setMostrarMapa((v) => !v)}
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm border transition-colors cursor-pointer ${
+              mostrarMapa
+                ? 'bg-agro-900 text-white border-agro-900'
+                : 'bg-white text-agro-900 border-tierra-200 hover:bg-agro-50'
+            }`}
           >
-            {mostrarForm ? <X className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
-            {mostrarForm ? 'Cerrar formulario' : 'Publicar lote de cosecha'}
+            <MapIcon className="w-4 h-4" />
+            {mostrarMapa ? 'Ocultar mapa RD' : 'Mapa de cosechas RD'}
           </button>
-        )}
+
+          {userData?.rol === 'agricultor' && (
+            <button
+              type="button"
+              onClick={mostrarForm ? () => setMostrarForm(false) : abrirNuevo}
+              className="inline-flex items-center gap-2 bg-agro-700 hover:bg-agro-800 text-white px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-sm transition-colors cursor-pointer"
+            >
+              {mostrarForm ? <X className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
+              {mostrarForm ? 'Cerrar formulario' : 'Publicar lote de cosecha'}
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Harvest Rescue Flash Banner */}
+      {lotesRescate.length > 0 && (
+        <div className="rounded-2xl bg-gradient-to-r from-rose-600 via-rose-600 to-amber-600 text-white p-4 sm:p-5 shadow-card flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-white/15 shrink-0">
+              <Flame className="w-5 h-5 text-amber-200" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                Cero desperdicio postcosecha · Oferta Flash
+              </p>
+              <h2 className="text-base sm:text-lg font-extrabold leading-tight">
+                Rescate de Cosecha Hoy: {lotesRescate.length} lote(s) con hasta -15% de descuento
+              </h2>
+              <p className="text-xs text-white/90 mt-0.5">
+                Cosechas frescas próximas a vencer a precio preferencial directo de finca.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSoloRescate((v) => !v)}
+            className="px-4 py-2 rounded-xl bg-white text-rose-700 hover:bg-amber-50 text-xs font-extrabold shadow-xs transition-colors cursor-pointer shrink-0"
+          >
+            {soloRescate ? 'Ver todo el catálogo' : 'Ver solo Rescate (-15%)'}
+          </button>
+        </div>
+      )}
+
+      {/* Interactive DR Harvest Map */}
+      {mostrarMapa && (
+        <MapaCosechasRD
+          productos={productos}
+          zonaActiva={filtroZona}
+          onSeleccionarZona={(z) => setFiltroZona(z)}
+        />
+      )}
 
       {/* Compact KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -483,12 +570,15 @@ export default function Catalogo() {
 
         <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
           {CATEGORIAS.map((cat) => {
-            const active = filtroCategoria === cat;
+            const active = filtroCategoria === cat && !soloRescate;
             return (
               <button
                 key={cat}
                 type="button"
-                onClick={() => setFiltroCategoria(cat)}
+                onClick={() => {
+                  setSoloRescate(false);
+                  setFiltroCategoria(cat);
+                }}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   active ? 'bg-agro-900 text-white' : 'bg-tierra-100 text-slate-700 hover:bg-tierra-200'
                 }`}
@@ -497,6 +587,16 @@ export default function Catalogo() {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setSoloRescate((v) => !v)}
+            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+              soloRescate ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5" />
+            Rescate (-15%)
+          </button>
         </div>
       </div>
 
@@ -535,6 +635,7 @@ export default function Catalogo() {
               setFiltroTexto('');
               setFiltroZona('');
               setFiltroCategoria('Todas');
+              setSoloRescate(false);
             }}
             className="mt-3 text-xs font-bold text-agro-700 hover:underline cursor-pointer"
           >
@@ -547,12 +648,15 @@ export default function Catalogo() {
             const dias = calcularDiasRestantes(prod.fechaLimite);
             const agotado = Number(prod.cantidad) <= 0;
             const vencido = dias < 0;
+            const esUrgente = !vencido && dias <= 3;
             const esMio = userData?.rol === 'agricultor' && prod.agricultorId === userData.uid;
 
             return (
               <article
                 key={prod.id}
-                className="group bg-white rounded-2xl shadow-card hover:shadow-card-hover border border-tierra-200 overflow-hidden flex flex-col transition-all duration-200"
+                className={`group bg-white rounded-2xl shadow-card hover:shadow-card-hover border overflow-hidden flex flex-col transition-all duration-200 ${
+                  prod.rescateActivo ? 'border-rose-300 ring-1 ring-rose-200' : 'border-tierra-200'
+                }`}
               >
                 <div className="relative h-48 bg-tierra-100 overflow-hidden">
                   <img
@@ -569,6 +673,11 @@ export default function Catalogo() {
                     <Badge variant="gray" className="bg-white/95 backdrop-blur-xs border-white/60 text-slate-800 shadow-xs">
                       {prod.categoria}
                     </Badge>
+                    {prod.rescateActivo && !agotado && (
+                      <Badge variant="red" className="bg-rose-600 text-white border-rose-600 shadow-xs">
+                        <Flame className="w-3 h-3" /> -{prod.descuentoPorcentaje || 15}% Rescate
+                      </Badge>
+                    )}
                   </div>
                   <div className="absolute top-3 right-3">
                     {agotado ? (
@@ -577,7 +686,7 @@ export default function Catalogo() {
                       <Badge variant="red" className="shadow-xs">
                         Vencido
                       </Badge>
-                    ) : dias <= 3 ? (
+                    ) : esUrgente ? (
                       <Badge variant="red" className="shadow-xs">
                         {dias === 0 ? 'Vence hoy' : `Urgente · ${dias}d`}
                       </Badge>
@@ -594,7 +703,16 @@ export default function Catalogo() {
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-extrabold text-lg text-slate-900 leading-snug">{prod.nombre}</h3>
                       <div className="text-right shrink-0">
-                        <p className="text-lg font-extrabold text-agro-700 tabular-nums leading-none">
+                        {prod.rescateActivo && prod.precioOriginal && (
+                          <span className="block text-[11px] text-slate-400 line-through tabular-nums">
+                            {formatDOP(prod.precioOriginal)}
+                          </span>
+                        )}
+                        <p
+                          className={`text-lg font-extrabold tabular-nums leading-none ${
+                            prod.rescateActivo ? 'text-rose-600' : 'text-agro-700'
+                          }`}
+                        >
                           {formatDOP(prod.precio)}
                         </p>
                         <span className="text-[11px] text-slate-500">por {prod.unidad}</span>
@@ -602,9 +720,21 @@ export default function Catalogo() {
                     </div>
 
                     <div className="flex items-center justify-between gap-2 mt-1">
-                      <p className="text-xs text-slate-500 truncate">
-                        Productor: <strong className="text-slate-700">{prod.agricultorNombre}</strong>
-                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProductorModal({
+                            id: prod.agricultorId,
+                            nombre: prod.agricultorNombre,
+                          })
+                        }
+                        className="text-xs text-slate-500 truncate hover:text-agro-800 cursor-pointer text-left"
+                      >
+                        Productor:{' '}
+                        <strong className="text-slate-800 underline decoration-agro-300 underline-offset-2 hover:text-agro-700">
+                          {prod.agricultorNombre}
+                        </strong>
+                      </button>
                       {reputacionPorProductor[prod.agricultorId]?.totalResenas > 0 && (
                         <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md shrink-0 tabular-nums">
                           <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
@@ -660,21 +790,37 @@ export default function Catalogo() {
                     )}
 
                     {esMio && (
-                      <div className="grid grid-cols-2 gap-2 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => abrirEdicion(prod)}
-                          className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-slate-200 hover:border-agro-600 text-xs font-semibold text-slate-700 hover:text-agro-800 transition-colors cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" /> Editar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLoteAEliminar(prod)}
-                          className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-slate-200 hover:border-rose-500 text-xs font-semibold text-slate-600 hover:text-rose-600 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Eliminar
-                        </button>
+                      <div className="space-y-2 pt-0.5">
+                        {esUrgente && !agotado && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleRescate(prod)}
+                            className={`w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                              prod.rescateActivo
+                                ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                                : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-600 hover:text-white'
+                            }`}
+                          >
+                            <Percent className="w-3.5 h-3.5" />
+                            {prod.rescateActivo ? 'Quitar descuento Rescate' : 'Activar Rescate (-15%)'}
+                          </button>
+                        )}
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => abrirEdicion(prod)}
+                            className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-slate-200 hover:border-agro-600 text-xs font-semibold text-slate-700 hover:text-agro-800 transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLoteAEliminar(prod)}
+                            className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-slate-200 hover:border-rose-500 text-xs font-semibold text-slate-600 hover:text-rose-600 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -683,6 +829,19 @@ export default function Catalogo() {
             );
           })}
         </div>
+      )}
+
+      {/* Public Producer Profile Modal */}
+      {productorModal && (
+        <ProductorModal
+          abierto
+          onCerrar={() => setProductorModal(null)}
+          productorId={productorModal.id}
+          productorNombre={productorModal.nombre}
+          productos={productos}
+          resenas={resenas}
+          reputacion={reputacionPorProductor[productorModal.id] || null}
+        />
       )}
 
       {/* Native Confirmation Dialog before deleting a lot */}

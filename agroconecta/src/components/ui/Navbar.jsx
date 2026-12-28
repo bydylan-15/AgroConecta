@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import PerfilModal from './PerfilModal';
+import {
+  marcarNotificacionLeida,
+  marcarTodasNotificacionesLeidas,
+  obtenerNotificacionesUsuario,
+} from '../../services/notificacionesService';
 import {
   Sprout,
   LogOut,
@@ -17,6 +22,10 @@ import {
   Check,
   UserCog,
   Star,
+  Bell,
+  Flame,
+  Handshake,
+  CheckCheck,
 } from 'lucide-react';
 
 const BASE_NAV_ITEMS = [
@@ -34,10 +43,14 @@ export default function Navbar() {
       : { to: '/dashboard', label: 'Análisis y Sensores', icon: LayoutDashboard },
   ];
   const navigate = useNavigate();
+  const location = useLocation();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
+  const [notifsAbierto, setNotifsAbierto] = useState(false);
+  const [notificaciones, setNotificaciones] = useState([]);
   const [modalPerfilAbierto, setModalPerfilAbierto] = useState(false);
   const perfilRef = useRef(null);
+  const notifsRef = useRef(null);
   const triggerRef = useRef(null);
   const menuPerfilRef = useRef(null);
   const abrirPorTecladoRef = useRef(false);
@@ -49,6 +62,52 @@ export default function Navbar() {
     if (restaurarFoco) {
       triggerRef.current?.focus();
     }
+  };
+
+  useEffect(() => {
+    if (!userData?.uid) return;
+    let activo = true;
+    obtenerNotificacionesUsuario(userData).then((lista) => {
+      if (activo) setNotificaciones(lista);
+    });
+    return () => {
+      activo = false;
+    };
+  }, [userData, location.pathname]);
+
+  useEffect(() => {
+    if (!notifsAbierto) return;
+    const handlePointerDown = (e) => {
+      if (notifsRef.current && !notifsRef.current.contains(e.target)) {
+        setNotifsAbierto(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setNotifsAbierto(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [notifsAbierto]);
+
+  const noLeidas = notificaciones.filter((n) => !n.leida).length;
+
+  const handleAbrirNotif = (item) => {
+    marcarNotificacionLeida(userData?.uid, item.id);
+    setNotificaciones((prev) => prev.map((n) => (n.id === item.id ? { ...n, leida: true } : n)));
+    setNotifsAbierto(false);
+    navigate(item.ruta);
+  };
+
+  const handleMarcarTodasLeidas = () => {
+    marcarTodasNotificacionesLeidas(
+      userData?.uid,
+      notificaciones.map((n) => n.id)
+    );
+    setNotificaciones((prev) => prev.map((n) => ({ ...n, leida: true })));
   };
 
   useEffect(() => {
@@ -214,9 +273,105 @@ export default function Navbar() {
             </nav>
           )}
 
-          {/* Right Actions: Profile Account Switcher + Mobile Menu */}
+          {/* Right Actions: Notifications Bell + Profile Switcher + Mobile Menu */}
           {userData && (
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Notification Bell */}
+              <div ref={notifsRef} className="relative">
+                <button
+                  type="button"
+                  aria-label={`Notificaciones (${noLeidas} sin leer)`}
+                  aria-expanded={notifsAbierto}
+                  onClick={() => {
+                    setPerfilAbierto(false);
+                    setMenuAbierto(false);
+                    setNotifsAbierto((v) => !v);
+                  }}
+                  className={`relative p-2 rounded-xl border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-400 ${
+                    notifsAbierto
+                      ? 'bg-agro-800 border-agro-400/60 text-white'
+                      : 'bg-agro-900/80 hover:bg-agro-800/90 border-agro-700/80 text-agro-100'
+                  }`}
+                >
+                  <Bell className="w-4 h-4" />
+                  {noLeidas > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center border-2 border-agro-950 tabular-nums">
+                      {noLeidas > 9 ? '9+' : noLeidas}
+                    </span>
+                  )}
+                </button>
+
+                {notifsAbierto && (
+                  <div className="animate-fade-up absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white text-slate-900 border border-tierra-200 shadow-xl overflow-hidden z-50">
+                    <div className="px-4 py-3 bg-tierra-50 border-b border-tierra-200 flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-900">
+                        Notificaciones {noLeidas > 0 && <span className="text-rose-600">({noLeidas})</span>}
+                      </span>
+                      {noLeidas > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleMarcarTodasLeidas}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-agro-700 hover:underline cursor-pointer"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" />
+                          Marcar leídas
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="max-h-80 overflow-y-auto divide-y divide-tierra-100">
+                      {notificaciones.length === 0 ? (
+                        <p className="p-5 text-center text-xs text-slate-500">
+                          Todo al día. No tienes alertas pendientes.
+                        </p>
+                      ) : (
+                        notificaciones.map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => handleAbrirNotif(n)}
+                            className={`w-full text-left px-4 py-3 flex items-start gap-2.5 transition-colors cursor-pointer hover:bg-agro-50/60 ${
+                              n.leida ? 'opacity-70' : 'bg-agro-50/35'
+                            }`}
+                          >
+                            <span
+                              className={`mt-0.5 p-1.5 rounded-lg shrink-0 ${
+                                n.tipo === 'urgente'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : n.tipo === 'contraoferta'
+                                  ? 'bg-amber-100 text-amber-700'
+                                  : n.tipo === 'resena'
+                                  ? 'bg-amber-50 text-amber-600'
+                                  : 'bg-agro-100 text-agro-700'
+                              }`}
+                            >
+                              {n.tipo === 'urgente' ? (
+                                <Flame className="w-3.5 h-3.5" />
+                              ) : n.tipo === 'contraoferta' ? (
+                                <Handshake className="w-3.5 h-3.5" />
+                              ) : n.tipo === 'resena' ? (
+                                <Star className="w-3.5 h-3.5" />
+                              ) : (
+                                <Bell className="w-3.5 h-3.5" />
+                              )}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs font-bold text-slate-900 leading-snug">
+                                {n.titulo}
+                              </span>
+                              <span className="block text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                                {n.detalle}
+                              </span>
+                            </span>
+                            {!n.leida && <span className="w-2 h-2 rounded-full bg-agro-600 mt-1.5 shrink-0" />}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div ref={perfilRef} className="relative">
                 <button
                   ref={triggerRef}
@@ -227,6 +382,7 @@ export default function Navbar() {
                   aria-controls={menuPerfilId}
                   onClick={() => {
                     setMenuAbierto(false);
+                    setNotifsAbierto(false);
                     setPerfilAbierto((v) => !v);
                   }}
                   onKeyDown={handleTriggerKeyDown}

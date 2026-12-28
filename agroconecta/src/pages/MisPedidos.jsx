@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   obtenerPedidos,
@@ -23,6 +23,8 @@ import {
   X,
   AlertCircle,
   RefreshCw,
+  Download,
+  RotateCw,
 } from 'lucide-react';
 
 const FILTROS_ESTADO = [
@@ -46,8 +48,14 @@ function esClickFuera(e, dialog) {
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 }
 
+function escaparCSV(valor) {
+  const str = String(valor ?? '').replace(/"/g, '""');
+  return `"${str}"`;
+}
+
 export default function MisPedidos() {
   const { userData } = useAuth();
+  const navigate = useNavigate();
   const [pedidos, setPedidos] = useState([]);
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [cargando, setCargando] = useState(true);
@@ -135,6 +143,60 @@ export default function MisPedidos() {
     }
   };
 
+  const handleExportarCSV = () => {
+    if (pedidosFiltrados.length === 0) return;
+    const encabezados = [
+      'ID Pedido',
+      'Fecha',
+      'Producto',
+      'Productor',
+      'Comprador',
+      'Cantidad',
+      'Unidad',
+      'Precio Unitario (RD$)',
+      'Total (RD$)',
+      'Estado',
+    ];
+    const filas = pedidosFiltrados.map((p) => [
+      p.id,
+      p.fecha || '',
+      p.productoNombre,
+      p.agricultorNombre,
+      p.compradorNombre,
+      p.cantidad,
+      p.unidad || 'uds',
+      p.precioUnitario,
+      p.total,
+      ESTADOS_PEDIDO[p.estado]?.label || p.estado,
+    ]);
+    const contenido =
+      '\uFEFF' + [encabezados, ...filas].map((fila) => fila.map(escaparCSV).join(',')).join('\n');
+    const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `AgroConecta_Pedidos_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setToast({ tipo: 'ok', texto: `Exportados ${pedidosFiltrados.length} pedido(s) a CSV.` });
+  };
+
+  const handleRepetirPedido = (ped) => {
+    navigate('/solicitudes', {
+      state: {
+        prellenar: {
+          productoRequerido: ped.productoNombre,
+          cantidadRequerida: ped.cantidad,
+          unidad: ped.unidad || 'kg',
+          presupuestoMax: Math.round(Number(ped.precioUnitario) * 1.05),
+          ubicacion: userData?.ubicacion || 'Santo Domingo',
+        },
+      },
+    });
+  };
+
   const obtenerWhatsappContraparte = (ped) => {
     const esAgricultor = userData?.rol === 'agricultor';
     const telefono = esAgricultor ? ped.compradorTelefono : ped.agricultorTelefono;
@@ -169,14 +231,27 @@ export default function MisPedidos() {
         </div>
       )}
 
-      <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-agro-700 mb-1">Registro Comercial Privado</p>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Mis Pedidos y Seguimiento
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Operaciones vinculadas a tu cuenta ({userData?.nombre}) con trazabilidad de entrega y contacto directo.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-agro-700 mb-1">Registro Comercial Privado</p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Mis Pedidos y Seguimiento
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Operaciones vinculadas a tu cuenta ({userData?.nombre}) con trazabilidad de entrega y contacto directo.
+          </p>
+        </div>
+
+        {pedidosFiltrados.length > 0 && (
+          <button
+            type="button"
+            onClick={handleExportarCSV}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-agro-50 border border-tierra-200 hover:border-agro-300 text-agro-900 text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            Exportar CSV ({pedidosFiltrados.length})
+          </button>
+        )}
       </div>
 
       {/* KPI Summary */}
@@ -341,6 +416,16 @@ export default function MisPedidos() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {userData?.rol === 'comprador' && (
+                      <button
+                        type="button"
+                        onClick={() => handleRepetirPedido(ped)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-agro-50 hover:bg-agro-100 border border-agro-200 text-agro-900 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <RotateCw className="w-3.5 h-3.5" />
+                        Repetir pedido
+                      </button>
+                    )}
                     {whatsappUrl && (
                       <a
                         href={whatsappUrl}
