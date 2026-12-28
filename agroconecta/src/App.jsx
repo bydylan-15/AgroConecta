@@ -9,6 +9,7 @@ import Catalogo from './pages/Catalogo';
 import Solicitudes from './pages/Solicitudes';
 import MisPedidos from './pages/MisPedidos';
 import Dashboard from './pages/Dashboard';
+import ResenasProductores from './pages/ResenasProductores';
 import { Sprout, AlertCircle } from 'lucide-react';
 
 function PantallaCarga() {
@@ -27,6 +28,14 @@ function RutaPrivada({ children }) {
   const { user, userData, perfilIncompleto } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
   if (perfilIncompleto || !userData) return <Navigate to="/completar-perfil" replace />;
+  return children;
+}
+
+function RutaPorRol({ rolPermitido, fallbackTo, children }) {
+  const { user, userData, perfilIncompleto } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  if (perfilIncompleto || !userData) return <Navigate to="/completar-perfil" replace />;
+  if (userData.rol !== rolPermitido) return <Navigate to={fallbackTo} replace />;
   return children;
 }
 
@@ -90,7 +99,22 @@ function LayoutShell() {
           <Route path="/catalogo" element={<RutaPrivada><Catalogo /></RutaPrivada>} />
           <Route path="/solicitudes" element={<RutaPrivada><Solicitudes /></RutaPrivada>} />
           <Route path="/pedidos" element={<RutaPrivada><MisPedidos /></RutaPrivada>} />
-          <Route path="/dashboard" element={<RutaPrivada><Dashboard /></RutaPrivada>} />
+          <Route
+            path="/dashboard"
+            element={
+              <RutaPorRol rolPermitido="agricultor" fallbackTo="/resenas">
+                <Dashboard />
+              </RutaPorRol>
+            }
+          />
+          <Route
+            path="/resenas"
+            element={
+              <RutaPorRol rolPermitido="comprador" fallbackTo="/dashboard">
+                <ResenasProductores />
+              </RutaPorRol>
+            }
+          />
           <Route
             path="*"
             element={

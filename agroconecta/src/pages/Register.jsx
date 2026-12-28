@@ -1,22 +1,27 @@
 import { useId, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
-import { Sprout, Tractor, Store, ArrowRight, Eye, EyeOff, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { PROVINCIAS_RD, validarTelefonoRD } from '../utils/constants';
-
-function evaluarFortaleza(password) {
-  let puntos = 0;
-  if (password.length >= 6) puntos += 1;
-  if (password.length >= 10) puntos += 1;
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) puntos += 1;
-  if (/\d/.test(password)) puntos += 1;
-  if (/[^A-Za-z0-9]/.test(password)) puntos += 1;
-
-  if (!password) return { nivel: 0, texto: '', color: 'bg-slate-200' };
-  if (puntos <= 2) return { nivel: 1, texto: 'Débil', color: 'bg-rose-500' };
-  if (puntos <= 3) return { nivel: 2, texto: 'Media', color: 'bg-amber-500' };
-  return { nivel: 3, texto: 'Fuerte', color: 'bg-emerald-600' };
-}
+import {
+  Sprout,
+  Tractor,
+  Store,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  CheckCircle2,
+  Circle,
+  Sparkles,
+} from 'lucide-react';
+import { PROVINCIAS_RD } from '../utils/constants';
+import {
+  evaluarRequisitosPassword,
+  formatearInputTelefonoRD,
+  validarCorreoEstricto,
+  validarNombreEstricto,
+  validarPasswordEstricto,
+  validarTelefonoEstrictoRD,
+} from '../utils/validators';
 
 export default function Register() {
   const [form, setForm] = useState({
@@ -27,6 +32,13 @@ export default function Register() {
     telefono: '',
     ubicacion: 'Constanza',
   });
+  const [tocado, setTocado] = useState({
+    nombre: false,
+    correo: false,
+    password: false,
+    telefono: false,
+  });
+  const [intentoEnvio, setIntentoEnvio] = useState(false);
   const [mostrarPassword, setMostrarPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -41,19 +53,38 @@ export default function Register() {
   const { register, loginConGoogle, isFirebaseConfigured } = useAuth();
   const navigate = useNavigate();
 
-  const fortaleza = useMemo(() => evaluarFortaleza(form.password), [form.password]);
+  const validacion = useMemo(() => {
+    const nombre = validarNombreEstricto(form.nombre);
+    const correo = validarCorreoEstricto(form.correo);
+    const password = validarPasswordEstricto(form.password);
+    const telefono = validarTelefonoEstrictoRD(form.telefono, { obligatorio: true });
+    const reqPass = evaluarRequisitosPassword(form.password);
+
+    return {
+      nombre,
+      correo,
+      password,
+      telefono,
+      reqPass,
+      todoValido: nombre.valido && correo.valido && password.valido && telefono.valido,
+    };
+  }, [form]);
+
+  const mostrarError = (campo) => intentoEnvio || tocado[campo];
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
+    setIntentoEnvio(true);
     setError('');
 
-    if (form.password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
-    if (form.telefono.trim() && !validarTelefonoRD(form.telefono)) {
-      setError('Usa un teléfono dominicano válido (809, 829 o 849 + 7 dígitos).');
+    if (!validacion.todoValido) {
+      const primerError =
+        validacion.nombre.error ||
+        validacion.correo.error ||
+        validacion.password.error ||
+        validacion.telefono.error;
+      setError(primerError || 'Revisa los campos marcados antes de crear tu cuenta.');
       return;
     }
 
@@ -82,6 +113,25 @@ export default function Register() {
     }
   };
 
+  const REGLAS_PASSWORD = [
+    { ok: validacion.reqPass.longitud, texto: 'Mínimo 8 caracteres' },
+    { ok: validacion.reqPass.mayuscula, texto: 'Una letra mayúscula (A–Z)' },
+    { ok: validacion.reqPass.minuscula, texto: 'Una letra minúscula (a–z)' },
+    { ok: validacion.reqPass.numero, texto: 'Un número (0–9)' },
+    { ok: validacion.reqPass.noComun && validacion.reqPass.sinEspacios, texto: 'Sin espacios ni claves obvias' },
+  ];
+
+  const inputClass = (campo, valido) => {
+    const show = mostrarError(campo);
+    if (show && !valido) {
+      return 'w-full border border-rose-500 bg-rose-50/40 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-600';
+    }
+    if (show && valido) {
+      return 'w-full border border-emerald-500 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600';
+    }
+    return 'w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600';
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-tierra-50 px-4 py-10">
       <div className="bg-white p-7 sm:p-9 rounded-2xl shadow-card max-w-md w-full border border-tierra-200">
@@ -105,7 +155,7 @@ export default function Register() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <fieldset>
             <legend className="block text-xs font-semibold text-slate-700 mb-1.5">Tipo de cuenta</legend>
             <div className="grid grid-cols-2 gap-3">
@@ -135,6 +185,7 @@ export default function Register() {
             </div>
           </fieldset>
 
+          {/* Nombre */}
           <div>
             <label htmlFor={nombreId} className="block text-xs font-semibold text-slate-700 mb-1">
               Nombre o Razón Social
@@ -146,14 +197,21 @@ export default function Register() {
               autoComplete="name"
               enterKeyHint="next"
               required
-              minLength={2}
+              minLength={3}
+              maxLength={80}
+              aria-invalid={mostrarError('nombre') && !validacion.nombre.valido}
               placeholder="Ej. Finquita Valle Verde o Restaurante El Conuco"
               value={form.nombre}
+              onBlur={() => setTocado((t) => ({ ...t, nombre: true }))}
               onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
+              className={inputClass('nombre', validacion.nombre.valido)}
             />
+            {mostrarError('nombre') && !validacion.nombre.valido && (
+              <p className="mt-1 text-[11px] font-medium text-rose-600">{validacion.nombre.error}</p>
+            )}
           </div>
 
+          {/* Correo */}
           <div>
             <label htmlFor={correoId} className="block text-xs font-semibold text-slate-700 mb-1">
               Correo electrónico
@@ -166,20 +224,35 @@ export default function Register() {
               spellCheck={false}
               enterKeyHint="next"
               required
-              placeholder="correo@ejemplo.com"
+              aria-invalid={mostrarError('correo') && !validacion.correo.valido}
+              placeholder="nombre@gmail.com"
               value={form.correo}
-              onChange={(e) => setForm({ ...form, correo: e.target.value })}
-              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
+              onBlur={() => setTocado((t) => ({ ...t, correo: true }))}
+              onChange={(e) => setForm({ ...form, correo: e.target.value.replace(/\s/g, '') })}
+              className={inputClass('correo', validacion.correo.valido)}
             />
+            {mostrarError('correo') && !validacion.correo.valido && (
+              <div className="mt-1 space-y-1">
+                <p className="text-[11px] font-medium text-rose-600">{validacion.correo.error}</p>
+                {validacion.correo.sugerencia && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, correo: validacion.correo.sugerencia }))}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-agro-700 bg-agro-50 hover:bg-agro-100 border border-agro-200 px-2.5 py-1 rounded-lg cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    Corregir a {validacion.correo.sugerencia}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
+          {/* Contraseña */}
           <div>
             <label htmlFor={passId} className="block text-xs font-semibold text-slate-700 mb-1">
-              Contraseña
+              Contraseña segura
             </label>
-            <p id={passRulesId} className="text-[11px] text-slate-500 mb-1.5">
-              Mínimo 6 caracteres. Recomendado combinar letras y números.
-            </p>
             <div className="relative">
               <input
                 id={passId}
@@ -188,12 +261,14 @@ export default function Register() {
                 autoComplete="new-password"
                 enterKeyHint="next"
                 required
-                minLength={6}
+                minLength={8}
                 aria-describedby={passRulesId}
-                placeholder="Mínimo 6 caracteres"
+                aria-invalid={mostrarError('password') && !validacion.password.valido}
+                placeholder="Ej. AgroRD2026"
                 value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full border border-slate-300 rounded-xl pl-3.5 pr-11 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
+                onBlur={() => setTocado((t) => ({ ...t, password: true }))}
+                onChange={(e) => setForm({ ...form, password: e.target.value.replace(/\s/g, '') })}
+                className={`${inputClass('password', validacion.password.valido)} pr-11`}
               />
               <button
                 type="button"
@@ -205,26 +280,32 @@ export default function Register() {
                 {mostrarPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
-            {form.password && (
-              <div className="mt-2 flex items-center gap-2">
-                <div className="flex-1 grid grid-cols-3 gap-1">
-                  {[1, 2, 3].map((step) => (
-                    <span
-                      key={step}
-                      className={`h-1 rounded-full transition-colors ${
-                        fortaleza.nivel >= step ? fortaleza.color : 'bg-slate-200'
-                      }`}
-                    />
-                  ))}
-                </div>
-                <span className="text-[11px] font-semibold text-slate-600 flex items-center gap-1">
-                  {fortaleza.nivel === 3 && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
-                  {fortaleza.texto}
-                </span>
-              </div>
-            )}
+
+            {/* Checklist obligatorio de requisitos */}
+            <ul id={passRulesId} className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px]">
+              {REGLAS_PASSWORD.map((regla) => (
+                <li
+                  key={regla.texto}
+                  className={`flex items-center gap-1.5 font-medium ${
+                    regla.ok
+                      ? 'text-emerald-700'
+                      : mostrarError('password')
+                      ? 'text-rose-600'
+                      : 'text-slate-500'
+                  }`}
+                >
+                  {regla.ok ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Circle className="w-3.5 h-3.5 shrink-0 opacity-60" />
+                  )}
+                  <span>{regla.texto}</span>
+                </li>
+              ))}
+            </ul>
           </div>
 
+          {/* Teléfono y Provincia */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor={telId} className="block text-xs font-semibold text-slate-700 mb-1">
@@ -234,15 +315,21 @@ export default function Register() {
                 id={telId}
                 name="tel"
                 type="tel"
-                inputMode="tel"
+                inputMode="numeric"
                 autoComplete="tel"
                 enterKeyHint="done"
+                maxLength={12}
                 required
-                placeholder="809-000-0000"
+                aria-invalid={mostrarError('telefono') && !validacion.telefono.valido}
+                placeholder="809-555-0142"
                 value={form.telefono}
-                onChange={(e) => setForm({ ...form, telefono: e.target.value })}
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
+                onBlur={() => setTocado((t) => ({ ...t, telefono: true }))}
+                onChange={(e) => setForm({ ...form, telefono: formatearInputTelefonoRD(e.target.value) })}
+                className={inputClass('telefono', validacion.telefono.valido)}
               />
+              {mostrarError('telefono') && !validacion.telefono.valido && (
+                <p className="mt-1 text-[11px] font-medium text-rose-600">{validacion.telefono.error}</p>
+              )}
             </div>
             <div>
               <label htmlFor={ubicacionId} className="block text-xs font-semibold text-slate-700 mb-1">

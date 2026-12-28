@@ -103,6 +103,27 @@ rules_version = '2';
 //      - creadoEn: timestamp (optional, immutable)
 //      - actualizadoEn: timestamp (optional)
 //
+// 6. Collection: resenas/{resenaId}
+//    Document ID: Auto-generated ID
+//    Access: Readable by any authenticated user; created ONLY by authenticated
+//            comprador (cannot review themselves); updates strictly forbidden
+//            (immutable reviews); deleted ONLY by owning compradorId.
+//    Fields:
+//      - compradorId: string (required, immutable, 1..128 chars, == creator UID)
+//      - compradorNombre: string (required, immutable, 1..120 chars)
+//      - agricultorId: string (required, immutable, 1..128 chars, != creator UID)
+//      - agricultorNombre: string (required, immutable, 1..120 chars)
+//      - pedidoId: string (optional, immutable, 0..128 chars)
+//      - calificacion: number (required, immutable, 1..5)
+//      - frescura: number (required, immutable, 1..5)
+//      - puntualidad: number (required, immutable, 1..5)
+//      - cumplimiento: number (required, immutable, 1..5)
+//      - comentario: string (required, immutable, 10..600 chars, trimmed >= 10)
+//      - etiquetas: list<string> (optional, immutable, max 5 items, each 1..60 chars)
+//      - compraVerificada: bool (required, immutable)
+//      - fecha: string (optional, immutable, 1..20 chars)
+//      - creadoEn: timestamp (optional, immutable)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -215,6 +236,27 @@ service cloud.firestore {
     function isValidOptionalList(data, field, maxSize) {
       return !(field in data) ||
         (data[field] is list && data[field].size() <= maxSize);
+    }
+
+    function isValidRating(val) {
+      return val is number && val >= 1 && val <= 5;
+    }
+
+    function isValidOptionalPedidoId(data, field) {
+      return !(field in data) ||
+        (isStringInRange(data[field], 0, 128) && !data[field].matches('.*/.*'));
+    }
+
+    function isValidOptionalEtiquetas(data, field) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= 5 &&
+        (data[field].size() < 1 || isStringInRange(data[field][0], 1, 60)) &&
+        (data[field].size() < 2 || isStringInRange(data[field][1], 1, 60)) &&
+        (data[field].size() < 3 || isStringInRange(data[field][2], 1, 60)) &&
+        (data[field].size() < 4 || isStringInRange(data[field][3], 1, 60)) &&
+        (data[field].size() < 5 || isStringInRange(data[field][4], 1, 60))
+      );
     }
 
     // ===============================================================
@@ -373,6 +415,38 @@ service cloud.firestore {
       return farmerTransition || buyerTransition;
     }
 
+    function isValidResena(data) {
+      let allowed = [
+        'compradorId', 'compradorNombre', 'agricultorId', 'agricultorNombre',
+        'pedidoId', 'calificacion', 'frescura', 'puntualidad', 'cumplimiento',
+        'comentario', 'etiquetas', 'compraVerificada', 'fecha', 'creadoEn'
+      ];
+      let required = [
+        'compradorId', 'compradorNombre', 'agricultorId', 'agricultorNombre',
+        'calificacion', 'frescura', 'puntualidad', 'cumplimiento',
+        'comentario', 'compraVerificada'
+      ];
+
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, required) &&
+        isValidDocId(data.compradorId) &&
+        isStringInRange(data.compradorNombre, 1, 120) &&
+        isValidDocId(data.agricultorId) &&
+        data.agricultorId != data.compradorId &&
+        isStringInRange(data.agricultorNombre, 1, 120) &&
+        isValidOptionalPedidoId(data, 'pedidoId') &&
+        isValidRating(data.calificacion) &&
+        isValidRating(data.frescura) &&
+        isValidRating(data.puntualidad) &&
+        isValidRating(data.cumplimiento) &&
+        isStringInRange(data.comentario, 10, 600) &&
+        data.comentario.trim().size() >= 10 &&
+        isValidOptionalEtiquetas(data, 'etiquetas') &&
+        data.compraVerificada is bool &&
+        isValidOptionalString(data, 'fecha', 1, 20) &&
+        isValidOptionalTimestamp(data, 'creadoEn');
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -497,7 +571,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 6. Default deny-all fallback for any other path or subcollection
+    // 6. Buyer reviews and ratings for farmers (immutable; buyer may delete & repost)
+    // NOTE: For further production hardening, verify `compraVerificada` against
+    // a delivered `pedidos/{pedidoId}` record (or compute it in Cloud Functions)
+    // so clients cannot self-assert the verified-purchase flag.
+    match /resenas/{resenaId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        isValidResena(request.resource.data) &&
+        request.resource.data.compradorId == request.auth.uid &&
+        request.resource.data.agricultorId != request.auth.uid &&
+        isValidRecentTimestamp(request.resource.data, 'creadoEn') &&
+        isComprador();
+
+      allow update: if false;
+
+      allow delete: if isOwner(resource.data.compradorId);
+    }
+
+    // 7. Default deny-all fallback for any other path or subcollection
     match /{document=**} {
       allow read, write: if false;
     }

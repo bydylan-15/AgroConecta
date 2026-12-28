@@ -16,17 +16,23 @@ import {
   Store,
   Check,
   UserCog,
+  Star,
 } from 'lucide-react';
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { to: '/catalogo', label: 'Catálogo', icon: ShoppingBag },
   { to: '/solicitudes', label: 'Solicitudes y Match', icon: FileText },
   { to: '/pedidos', label: 'Mis Pedidos', icon: PackageCheck },
-  { to: '/dashboard', label: 'Análisis y Sensores', icon: LayoutDashboard },
 ];
 
 export default function Navbar() {
   const { user, userData, perfilesDemo, isFirebaseConfigured, logout, entrarModoDemo } = useAuth();
+  const navItems = [
+    ...BASE_NAV_ITEMS,
+    userData?.rol === 'comprador'
+      ? { to: '/resenas', label: 'Reseñas y Productores', icon: Star }
+      : { to: '/dashboard', label: 'Análisis y Sensores', icon: LayoutDashboard },
+  ];
   const navigate = useNavigate();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
@@ -189,7 +195,7 @@ export default function Navbar() {
           {/* Desktop Nav */}
           {userData && (
             <nav className="hidden lg:flex items-center gap-1 bg-agro-900/70 border border-agro-800 rounded-xl p-1">
-              {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+              {navItems.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}
                   to={to}
@@ -408,7 +414,7 @@ export default function Navbar() {
               </span>
               <span className="uppercase text-amber-300 font-bold shrink-0">{userData.rol}</span>
             </div>
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+            {navItems.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}

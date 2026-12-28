@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { PROVINCIAS_RD } from '../../utils/constants';
+import { formatearInputTelefonoRD } from '../../utils/validators';
 import {
   Camera,
   CheckCircle2,
@@ -388,10 +389,12 @@ export default function PerfilModal({ abierto, onCerrar }) {
                       id={telefonoId}
                       name="telefono"
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={12}
                       autoComplete="tel"
-                      placeholder="809-000-0000"
+                      placeholder="809-555-0142"
                       value={form.telefono}
-                      onChange={(e) => setForm((prev) => ({ ...prev, telefono: e.target.value }))}
+                      onChange={(e) => setForm((prev) => ({ ...prev, telefono: formatearInputTelefonoRD(e.target.value) }))}
                       className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
                     />
                   </div>

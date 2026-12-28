@@ -453,17 +453,17 @@ export default function Login() {
           {!isFirebaseConfigured && (
             <div>
               <label htmlFor={resetPassId} className="block text-xs font-semibold text-slate-700 mb-1">
-                Nueva contraseña (mínimo 6 caracteres)
+                Nueva contraseña (mín. 8 caracteres, mayúscula, minúscula y número)
               </label>
               <input
                 id={resetPassId}
                 type="password"
                 autoComplete="new-password"
-                minLength={6}
+                minLength={8}
                 required
                 value={resetNuevaPass}
-                onChange={(e) => setResetNuevaPass(e.target.value)}
-                placeholder="Nueva clave de acceso"
+                onChange={(e) => setResetNuevaPass(e.target.value.replace(/\s/g, ''))}
+                placeholder="Ej. AgroRD2026"
                 className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
               />
             </div>

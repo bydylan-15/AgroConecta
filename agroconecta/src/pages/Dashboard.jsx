@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { obtenerProductos } from '../services/productosService';
 import { obtenerPedidos } from '../services/comercioService';
+import { obtenerResenas } from '../services/resenasService';
 import { calcularDiasRestantes, formatDOP } from '../utils/formatters';
 import { normalizarTexto } from '../utils/constants';
 import Badge from '../components/ui/Badge';
@@ -14,6 +15,7 @@ import {
   PackageCheck,
   DollarSign,
   RefreshCw,
+  Star,
 } from 'lucide-react';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
@@ -30,6 +32,7 @@ export default function Dashboard() {
   const { userData } = useAuth();
   const [productos, setProductos] = useState([]);
   const [pedidos, setPedidos] = useState([]);
+  const [resenasRecibidas, setResenasRecibidas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState('');
   const [sensores, setSensores] = useState(SENSORES_BASE);
@@ -41,12 +44,14 @@ export default function Dashboard() {
     setCargando(true);
     setErrorCarga('');
     try {
-      const [prods, peds] = await Promise.all([
+      const [prods, peds, resenas] = await Promise.all([
         obtenerProductos(),
         obtenerPedidos(userData?.uid ? { uid: userData.uid, rol: userData.rol } : {}),
+        obtenerResenas(),
       ]);
       setProductos(prods);
       setPedidos(peds);
+      setResenasRecibidas(resenas.filter((r) => r.agricultorId === userData?.uid));
     } catch (err) {
       setErrorCarga(err?.message || 'No se pudieron cargar los indicadores del panel.');
     } finally {
@@ -59,11 +64,13 @@ export default function Dashboard() {
     Promise.all([
       obtenerProductos(),
       obtenerPedidos(userData?.uid ? { uid: userData.uid, rol: userData.rol } : {}),
+      obtenerResenas(),
     ])
-      .then(([prods, peds]) => {
+      .then(([prods, peds, resenas]) => {
         if (!activo) return;
         setProductos(prods);
         setPedidos(peds);
+        setResenasRecibidas(resenas.filter((r) => r.agricultorId === userData?.uid));
         setErrorCarga('');
       })
       .catch((err) => {
@@ -372,6 +379,49 @@ export default function Dashboard() {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Farmer Received Reviews Summary */}
+      <div className="bg-white p-6 rounded-2xl border border-tierra-200 shadow-card space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
+              <Star className="w-5 h-5 fill-amber-400 text-amber-500" />
+              Tu Reputación con Compradores
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Calificaciones reales que restaurantes y comercios dejan sobre tus entregas.
+            </p>
+          </div>
+          <Badge variant="yellow">
+            {resenasRecibidas.length > 0
+              ? `${(
+                  resenasRecibidas.reduce((acc, r) => acc + Number(r.calificacion || 0), 0) / resenasRecibidas.length
+                ).toFixed(1)} ★ (${resenasRecibidas.length} reseñas)`
+              : 'Sin reseñas aún'}
+          </Badge>
+        </div>
+
+        {resenasRecibidas.length === 0 ? (
+          <p className="text-sm text-slate-500 bg-tierra-50 rounded-xl p-4 text-center">
+            Todavía no has recibido reseñas de compradores. Al completar pedidos aparecerán aquí.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {resenasRecibidas.slice(0, 4).map((r) => (
+              <div key={r.id} className="p-4 rounded-xl bg-tierra-50/80 border border-tierra-200 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-slate-900">{r.compradorNombre}</span>
+                  <span className="inline-flex items-center gap-0.5 text-xs font-bold text-amber-700 tabular-nums">
+                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                    {r.calificacion}/5
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">“{r.comentario}”</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   crearProducto,
@@ -8,6 +8,7 @@ import {
   obtenerProductos,
   FALLBACK_IMAGEN_SVG,
 } from '../services/productosService';
+import { obtenerResenas, calcularResumenProductores } from '../services/resenasService';
 import { formatDOP, calcularDiasRestantes } from '../utils/formatters';
 import { CATEGORIAS_PRODUCTO, PROVINCIAS_RD, UNIDADES_PRODUCTO, normalizarTexto } from '../utils/constants';
 import Badge from '../components/ui/Badge';
@@ -25,6 +26,7 @@ import {
   CheckCircle2,
   AlertCircle,
   RefreshCw,
+  Star,
 } from 'lucide-react';
 
 const CATEGORIAS = ['Todas', ...CATEGORIAS_PRODUCTO];
@@ -48,11 +50,13 @@ function esClickFuera(e, dialog) {
 export default function Catalogo() {
   const { userData } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [productos, setProductos] = useState([]);
+  const [resenas, setResenas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState('');
   const [guardando, setGuardando] = useState(false);
-  const [filtroTexto, setFiltroTexto] = useState('');
+  const [filtroTexto, setFiltroTexto] = useState(() => location.state?.filtroProductor || '');
   const [filtroZona, setFiltroZona] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('Todas');
   const [mostrarForm, setMostrarForm] = useState(false);
@@ -71,8 +75,9 @@ export default function Catalogo() {
     setCargando(true);
     setErrorCarga('');
     try {
-      const lista = await obtenerProductos();
+      const [lista, listaRes] = await Promise.all([obtenerProductos(), obtenerResenas()]);
       setProductos(lista);
+      setResenas(listaRes);
     } catch (err) {
       setErrorCarga(err?.message || 'No se pudo cargar el catálogo de cosechas.');
     } finally {
@@ -82,9 +87,11 @@ export default function Catalogo() {
 
   useEffect(() => {
     let activo = true;
-    obtenerProductos()
-      .then((lista) => {
-        if (activo) setProductos(lista);
+    Promise.all([obtenerProductos(), obtenerResenas()])
+      .then(([lista, listaRes]) => {
+        if (!activo) return;
+        setProductos(lista);
+        setResenas(listaRes);
       })
       .catch((err) => {
         if (activo) setErrorCarga(err?.message || 'No se pudo cargar el catálogo de cosechas.');
@@ -96,6 +103,11 @@ export default function Catalogo() {
       activo = false;
     };
   }, []);
+
+  const reputacionPorProductor = useMemo(
+    () => calcularResumenProductores(resenas, productos).porId,
+    [resenas, productos]
+  );
 
   useEffect(() => {
     const dialog = confirmDialogRef.current;
@@ -589,9 +601,20 @@ export default function Catalogo() {
                       </div>
                     </div>
 
-                    <p className="text-xs text-slate-500 mt-1">
-                      Productor: <strong className="text-slate-700">{prod.agricultorNombre}</strong>
-                    </p>
+                    <div className="flex items-center justify-between gap-2 mt-1">
+                      <p className="text-xs text-slate-500 truncate">
+                        Productor: <strong className="text-slate-700">{prod.agricultorNombre}</strong>
+                      </p>
+                      {reputacionPorProductor[prod.agricultorId]?.totalResenas > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md shrink-0 tabular-nums">
+                          <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                          {reputacionPorProductor[prod.agricultorId].promedioGeneral.toFixed(1)}
+                          <span className="text-amber-700/70 font-medium">
+                            ({reputacionPorProductor[prod.agricultorId].totalResenas})
+                          </span>
+                        </span>
+                      )}
+                    </div>
 
                     <p className="text-sm text-slate-600 mt-2.5 line-clamp-2 leading-relaxed">{prod.descripcion}</p>
                   </div>

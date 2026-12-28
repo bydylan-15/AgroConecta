@@ -11,6 +11,7 @@ import {
   aceptarOfertaYCrearPedido,
 } from '../services/comercioService';
 import { obtenerProductos } from '../services/productosService';
+import { obtenerResenas, calcularResumenProductores } from '../services/resenasService';
 import { ordenarOfertasCompatibles } from '../utils/matching';
 import { formatDOP } from '../utils/formatters';
 import { PROVINCIAS_RD, UNIDADES_PRODUCTO, normalizarTexto } from '../utils/constants';
@@ -30,6 +31,7 @@ import {
   Ban,
   Undo2,
   RefreshCw,
+  Star,
 } from 'lucide-react';
 
 const CRITERIOS = [
@@ -62,6 +64,7 @@ export default function Solicitudes() {
   const [solicitudes, setSolicitudes] = useState([]);
   const [misProductos, setMisProductos] = useState([]);
   const [ofertasMap, setOfertasMap] = useState({});
+  const [reputacionMap, setReputacionMap] = useState({});
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState('');
   const [procesando, setProcesando] = useState(false);
@@ -87,7 +90,7 @@ export default function Solicitudes() {
   const cancelTituloId = useId();
 
   const obtenerDatosSolicitudes = useCallback(async () => {
-    const sols = await obtenerSolicitudes();
+    const [sols, listaRes] = await Promise.all([obtenerSolicitudes(), obtenerResenas()]);
     const resultadosOfertas = await Promise.all(
       sols.map(async (s) => {
         const rawOfertas = await obtenerOfertasPorSolicitud(s.id);
@@ -98,17 +101,19 @@ export default function Solicitudes() {
       userData?.rol === 'agricultor'
         ? (await obtenerProductos()).filter((p) => p.agricultorId === userData.uid && Number(p.cantidad) > 0)
         : [];
-    return { sols, mapa: Object.fromEntries(resultadosOfertas), prodsPropios };
+    const repPorId = calcularResumenProductores(listaRes, []).porId;
+    return { sols, mapa: Object.fromEntries(resultadosOfertas), prodsPropios, repPorId };
   }, [userData]);
 
   const cargarTodo = useCallback(async () => {
     setCargando(true);
     setErrorCarga('');
     try {
-      const { sols, mapa, prodsPropios } = await obtenerDatosSolicitudes();
+      const { sols, mapa, prodsPropios, repPorId } = await obtenerDatosSolicitudes();
       setSolicitudes(sols);
       setOfertasMap(mapa);
       setMisProductos(prodsPropios);
+      setReputacionMap(repPorId);
     } catch (err) {
       setErrorCarga(err?.message || 'No se pudieron cargar las solicitudes.');
     } finally {
@@ -119,11 +124,12 @@ export default function Solicitudes() {
   useEffect(() => {
     let activo = true;
     obtenerDatosSolicitudes()
-      .then(({ sols, mapa, prodsPropios }) => {
+      .then(({ sols, mapa, prodsPropios, repPorId }) => {
         if (!activo) return;
         setSolicitudes(sols);
         setOfertasMap(mapa);
         setMisProductos(prodsPropios);
+        setReputacionMap(repPorId);
         setErrorCarga('');
       })
       .catch((err) => {
@@ -629,6 +635,12 @@ export default function Solicitudes() {
                                     <span className="font-extrabold text-base text-slate-900">
                                       {of.agricultorNombre}
                                     </span>
+                                    {reputacionMap[of.agricultorId]?.totalResenas > 0 && (
+                                      <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md tabular-nums">
+                                        <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                                        {reputacionMap[of.agricultorId].promedioGeneral.toFixed(1)}
+                                      </span>
+                                    )}
                                     {esMejor && (
                                       <Badge variant="green">
                                         <Award className="w-3 h-3" /> Mejor opción recomendada

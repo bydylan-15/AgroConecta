@@ -2,7 +2,12 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Sprout, Tractor, Store, ArrowRight, AlertCircle, LogOut } from 'lucide-react';
-import { PROVINCIAS_RD, validarTelefonoRD } from '../utils/constants';
+import { PROVINCIAS_RD } from '../utils/constants';
+import {
+  formatearInputTelefonoRD,
+  validarNombreEstricto,
+  validarTelefonoEstrictoRD,
+} from '../utils/validators';
 
 export default function CompletarPerfil() {
   const { user, completarPerfilGoogle, logout } = useAuth();
@@ -25,8 +30,14 @@ export default function CompletarPerfil() {
     e.preventDefault();
     if (submitting) return;
     setError('');
-    if (form.telefono.trim() && !validarTelefonoRD(form.telefono)) {
-      setError('Ingresa un teléfono dominicano válido (809, 829 o 849 + 7 dígitos).');
+    const checkNombre = validarNombreEstricto(form.nombre);
+    if (!checkNombre.valido) {
+      setError(checkNombre.error);
+      return;
+    }
+    const checkTel = validarTelefonoEstrictoRD(form.telefono, { obligatorio: true });
+    if (!checkTel.valido) {
+      setError(checkTel.error);
       return;
     }
 
@@ -117,11 +128,13 @@ export default function CompletarPerfil() {
               <input
                 id={telId}
                 type="tel"
+                inputMode="numeric"
                 autoComplete="tel"
+                maxLength={12}
                 required
-                placeholder="809-000-0000"
+                placeholder="809-555-0142"
                 value={form.telefono}
-                onChange={(e) => setForm({ ...form, telefono: e.target.value })}
+                onChange={(e) => setForm({ ...form, telefono: formatearInputTelefonoRD(e.target.value) })}
                 className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
               />
             </div>

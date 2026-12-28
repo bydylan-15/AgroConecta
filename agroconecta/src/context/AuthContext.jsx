@@ -16,7 +16,13 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { formatearTelefonoRD, safeJsonParse, validarTelefonoRD } from '../utils/constants';
+import { formatearTelefonoRD, safeJsonParse } from '../utils/constants';
+import {
+  validarCorreoEstricto,
+  validarNombreEstricto,
+  validarPasswordEstricto,
+  validarTelefonoEstrictoRD,
+} from '../utils/validators';
 import { traducirErrorAuth } from '../utils/authErrors';
 
 const AuthContext = createContext();
@@ -143,14 +149,17 @@ export function AuthProvider({ children }) {
     const correoLimpio = correo.trim().toLowerCase();
     const telefonoLimpio = formatearTelefonoRD(telefono || '');
 
-    if (!nombreLimpio) throw new Error('Ingresa tu nombre o razón social.');
-    if (!correoLimpio) throw new Error('Ingresa un correo electrónico válido.');
-    if (!password || password.length < 6) {
-      throw new Error('La contraseña debe tener al menos 6 caracteres.');
-    }
-    if (telefonoLimpio && !validarTelefonoRD(telefonoLimpio)) {
-      throw new Error('Ingresa un teléfono dominicano válido (809, 829 o 849 + 7 dígitos).');
-    }
+    const checkNombre = validarNombreEstricto(nombreLimpio);
+    if (!checkNombre.valido) throw new Error(checkNombre.error);
+
+    const checkCorreo = validarCorreoEstricto(correoLimpio);
+    if (!checkCorreo.valido) throw new Error(checkCorreo.error);
+
+    const checkPassword = validarPasswordEstricto(password);
+    if (!checkPassword.valido) throw new Error(checkPassword.error);
+
+    const checkTel = validarTelefonoEstrictoRD(telefonoLimpio, { obligatorio: true });
+    if (!checkTel.valido) throw new Error(checkTel.error);
 
     if (!isFirebaseConfigured) {
       const usuarios = await asegurarDirectorioUsuariosDemo();
@@ -267,10 +276,10 @@ export function AuthProvider({ children }) {
     }
     const nombreLimpio = nombre.trim();
     const telefonoLimpio = formatearTelefonoRD(telefono || '');
-    if (!nombreLimpio) throw new Error('Ingresa tu nombre o razón social.');
-    if (telefonoLimpio && !validarTelefonoRD(telefonoLimpio)) {
-      throw new Error('Ingresa un teléfono dominicano válido (809, 829 o 849 + 7 dígitos).');
-    }
+    const checkNombre = validarNombreEstricto(nombreLimpio);
+    if (!checkNombre.valido) throw new Error(checkNombre.error);
+    const checkTel = validarTelefonoEstrictoRD(telefonoLimpio, { obligatorio: true });
+    if (!checkTel.valido) throw new Error(checkTel.error);
 
     const perfil = {
       uid: auth.currentUser.uid,
@@ -290,7 +299,8 @@ export function AuthProvider({ children }) {
 
   async function recuperarContrasena(correo, nuevaPasswordDemo = '') {
     const correoLimpio = correo.trim().toLowerCase();
-    if (!correoLimpio) throw new Error('Ingresa el correo electrónico de tu cuenta.');
+    const checkCorreo = validarCorreoEstricto(correoLimpio);
+    if (!checkCorreo.valido) throw new Error(checkCorreo.error);
 
     if (!isFirebaseConfigured) {
       const usuarios = await asegurarDirectorioUsuariosDemo();
@@ -298,8 +308,9 @@ export function AuthProvider({ children }) {
       if (idx === -1) {
         throw new Error('No encontramos ninguna cuenta registrada con ese correo electrónico.');
       }
-      if (!nuevaPasswordDemo || nuevaPasswordDemo.length < 6) {
-        throw new Error('En modo demo, indica una nueva contraseña de al menos 6 caracteres para restablecerla.');
+      const checkPass = validarPasswordEstricto(nuevaPasswordDemo);
+      if (!checkPass.valido) {
+        throw new Error(checkPass.error);
       }
       const nuevoHash = await hashPasswordDemo(usuarios[idx].uid, nuevaPasswordDemo);
       const actualizados = usuarios.map((u, i) => (i === idx ? { ...u, passwordHash: nuevoHash } : u));
@@ -324,9 +335,8 @@ export function AuthProvider({ children }) {
   async function cambiarContrasena(passwordActual, nuevaPassword) {
     if (!userData) throw new Error('No hay una sesión activa.');
     if (!passwordActual) throw new Error('Ingresa tu contraseña actual.');
-    if (!nuevaPassword || nuevaPassword.length < 6) {
-      throw new Error('La nueva contraseña debe tener al menos 6 caracteres.');
-    }
+    const checkPass = validarPasswordEstricto(nuevaPassword);
+    if (!checkPass.valido) throw new Error(checkPass.error);
     if (passwordActual === nuevaPassword) {
       throw new Error('La nueva contraseña debe ser diferente a la actual.');
     }
@@ -387,12 +397,14 @@ export function AuthProvider({ children }) {
     const correoLimpio = correo.trim().toLowerCase();
     const telefonoLimpio = formatearTelefonoRD(telefono || '');
 
-    if (!nombreLimpio || !correoLimpio) {
-      throw new Error('Nombre y correo electrónico son obligatorios.');
-    }
-    if (telefonoLimpio && !validarTelefonoRD(telefonoLimpio)) {
-      throw new Error('Ingresa un teléfono dominicano válido (809, 829 o 849 + 7 dígitos).');
-    }
+    const checkNombre = validarNombreEstricto(nombreLimpio);
+    if (!checkNombre.valido) throw new Error(checkNombre.error);
+
+    const checkCorreo = validarCorreoEstricto(correoLimpio);
+    if (!checkCorreo.valido) throw new Error(checkCorreo.error);
+
+    const checkTel = validarTelefonoEstrictoRD(telefonoLimpio, { obligatorio: false });
+    if (!checkTel.valido) throw new Error(checkTel.error);
 
     const cambios = {
       nombre: nombreLimpio,
