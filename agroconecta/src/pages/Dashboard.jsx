@@ -124,8 +124,16 @@ export default function Dashboard() {
   const gruposLista = Array.from(gruposMap.values());
   const chartData = {
     labels: gruposLista.length
-      ? gruposLista.map((g) => g.label)
-      : ['Tomates Barceló (kg)', 'Plátano Barahonero (unidad)', 'Cebolla Roja (kg)'],
+      ? gruposLista.map((g) => {
+          const base = g.label.replace(/\s*\([^)]+\)$/, '');
+          const unidadMatch = g.label.match(/\(([^)]+)\)$/);
+          return unidadMatch ? [base, `(${unidadMatch[1]})`] : base;
+        })
+      : [
+          ['Tomates Barceló', '(kg)'],
+          ['Plátano Barahonero', '(unidad)'],
+          ['Cebolla Roja', '(kg)'],
+        ],
     datasets: [
       {
         label: 'Mínimo (RD$)',
@@ -152,11 +160,11 @@ export default function Dashboard() {
 
   const chartOptions = {
     responsive: true,
-    maintainAspectRatio: true,
+    maintainAspectRatio: false,
     plugins: {
       legend: {
         position: 'bottom',
-        labels: { boxWidth: 12, padding: 16, font: { family: 'Plus Jakarta Sans', size: 12 } },
+        labels: { boxWidth: 10, padding: 12, font: { family: 'Plus Jakarta Sans', size: 11 } },
       },
       tooltip: {
         callbacks: {
@@ -168,9 +176,20 @@ export default function Dashboard() {
       y: {
         beginAtZero: true,
         grid: { color: '#efede6' },
-        ticks: { callback: (v) => `RD$${v}` },
+        ticks: {
+          font: { size: 11 },
+          callback: (v) => `RD$${v}`,
+        },
       },
-      x: { grid: { display: false } },
+      x: {
+        grid: { display: false },
+        ticks: {
+          autoSkip: false,
+          maxRotation: 25,
+          minRotation: 0,
+          font: { size: 10 },
+        },
+      },
     },
   };
 
@@ -327,7 +346,9 @@ export default function Dashboard() {
             Valores mínimo, promedio y máximo calculados a partir de publicaciones activas (normalizados sin tildes y
             separados por unidad).
           </p>
-          <Bar data={chartData} options={chartOptions} />
+          <div className="relative h-72 sm:h-80 w-full">
+            <Bar data={chartData} options={chartOptions} />
+          </div>
         </div>
       </div>
 

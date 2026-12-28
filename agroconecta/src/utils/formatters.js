@@ -1,5 +1,10 @@
-﻿export function formatDOP(monto) {
-  return new Intl.NumberFormat('es-DO', { style: 'currency', currency: 'DOP', minimumFractionDigits: 2 }).format(Number(monto) || 0);
+export function formatDOP(monto) {
+  const num = Number(monto) || 0;
+  const formatted = new Intl.NumberFormat('es-DO', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(num);
+  return `RD$${formatted}`;
 }
 
 export function calcularDiasRestantes(fechaLimiteStr) {

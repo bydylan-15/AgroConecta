@@ -302,7 +302,7 @@ export default function Navbar() {
                 </button>
 
                 {notifsAbierto && (
-                  <div className="animate-fade-up absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white text-slate-900 border border-tierra-200 shadow-xl overflow-hidden z-50">
+                  <div className="animate-fade-up fixed inset-x-3 top-[68px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 rounded-2xl bg-white text-slate-900 border border-tierra-200 shadow-2xl overflow-hidden z-50">
                     <div className="px-4 py-3 bg-tierra-50 border-b border-tierra-200 flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold text-slate-900">
                         Notificaciones {noLeidas > 0 && <span className="text-rose-600">({noLeidas})</span>}
@@ -319,7 +319,7 @@ export default function Navbar() {
                       )}
                     </div>
 
-                    <div className="max-h-80 overflow-y-auto divide-y divide-tierra-100">
+                    <div className="max-h-[65vh] sm:max-h-80 overflow-y-auto divide-y divide-tierra-100">
                       {notificaciones.length === 0 ? (
                         <p className="p-5 text-center text-xs text-slate-500">
                           Todo al día. No tienes alertas pendientes.
@@ -429,7 +429,7 @@ export default function Navbar() {
                     role="menu"
                     aria-labelledby={triggerId}
                     onKeyDown={handleMenuKeyDown}
-                    className="animate-fade-up absolute right-0 top-full mt-2 w-72 rounded-2xl bg-white text-slate-900 border border-tierra-200 shadow-xl p-2 z-50"
+                    className="animate-fade-up fixed inset-x-3 top-[68px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72 rounded-2xl bg-white text-slate-900 border border-tierra-200 shadow-2xl p-2 z-50"
                   >
                     {/* Cuenta actual */}
                     <div className="px-3 py-2.5 rounded-xl bg-tierra-50 border border-tierra-200/70">
