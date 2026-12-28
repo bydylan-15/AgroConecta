@@ -44,3 +44,14 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+:is(input, select, textarea):user-invalid {
+  border-color: #e11d48;
+}
+
+@media print {
+  header,
+  footer {
+    display: none !important;
+  }
+}

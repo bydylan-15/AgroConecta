@@ -1,35 +1,108 @@
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import ErrorBoundary from './components/ui/ErrorBoundary';
 import Navbar from './components/ui/Navbar';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import CompletarPerfil from './pages/CompletarPerfil';
 import Catalogo from './pages/Catalogo';
 import Solicitudes from './pages/Solicitudes';
 import MisPedidos from './pages/MisPedidos';
 import Dashboard from './pages/Dashboard';
+import { Sprout, AlertCircle } from 'lucide-react';
+
+function PantallaCarga() {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-tierra-50 text-slate-800 px-4">
+      <div className="w-12 h-12 rounded-2xl bg-agro-900 text-agro-300 flex items-center justify-center shadow-card animate-pulse">
+        <Sprout className="w-6 h-6" />
+      </div>
+      <p className="mt-3 text-sm font-bold text-agro-950">Cargando AgroConecta RD…</p>
+      <p className="text-xs text-slate-500 mt-0.5">Preparando tu sesión comercial</p>
+    </div>
+  );
+}
 
 function RutaPrivada({ children }) {
-  const { user } = useAuth();
-  return user ? children : <Navigate to="/login" replace />;
+  const { user, userData, perfilIncompleto } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  if (perfilIncompleto || !userData) return <Navigate to="/completar-perfil" replace />;
+  return children;
 }
 
 function LayoutShell() {
-  const { user } = useAuth();
+  const { user, userData, perfilIncompleto, loading, authError } = useAuth();
+
+  if (loading) return <PantallaCarga />;
+
+  const autenticadoCompleto = Boolean(user && userData && !perfilIncompleto);
+
   return (
     <div className="min-h-screen flex flex-col bg-tierra-50 text-slate-900">
-      {user && <Navbar />}
+      {autenticadoCompleto && <Navbar />}
+      {authError && (
+        <div
+          role="alert"
+          className="bg-rose-50 border-b border-rose-200 text-rose-800 text-xs font-medium px-4 py-2.5 flex items-center justify-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{authError}</span>
+        </div>
+      )}
       <main className="flex-1">
         <Routes>
-          <Route path="/login" element={user ? <Navigate to="/catalogo" replace /> : <Login />} />
-          <Route path="/register" element={user ? <Navigate to="/catalogo" replace /> : <Register />} />
+          <Route
+            path="/login"
+            element={
+              autenticadoCompleto ? (
+                <Navigate to="/catalogo" replace />
+              ) : user && perfilIncompleto ? (
+                <Navigate to="/completar-perfil" replace />
+              ) : (
+                <Login />
+              )
+            }
+          />
+          <Route
+            path="/register"
+            element={
+              autenticadoCompleto ? (
+                <Navigate to="/catalogo" replace />
+              ) : user && perfilIncompleto ? (
+                <Navigate to="/completar-perfil" replace />
+              ) : (
+                <Register />
+              )
+            }
+          />
+          <Route
+            path="/completar-perfil"
+            element={
+              !user ? (
+                <Navigate to="/login" replace />
+              ) : autenticadoCompleto ? (
+                <Navigate to="/catalogo" replace />
+              ) : (
+                <CompletarPerfil />
+              )
+            }
+          />
           <Route path="/catalogo" element={<RutaPrivada><Catalogo /></RutaPrivada>} />
           <Route path="/solicitudes" element={<RutaPrivada><Solicitudes /></RutaPrivada>} />
           <Route path="/pedidos" element={<RutaPrivada><MisPedidos /></RutaPrivada>} />
           <Route path="/dashboard" element={<RutaPrivada><Dashboard /></RutaPrivada>} />
-          <Route path="*" element={<Navigate to={user ? '/catalogo' : '/login'} replace />} />
+          <Route
+            path="*"
+            element={
+              <Navigate
+                to={autenticadoCompleto ? '/catalogo' : user && perfilIncompleto ? '/completar-perfil' : '/login'}
+                replace
+              />
+            }
+          />
         </Routes>
       </main>
-      {user && (
+      {autenticadoCompleto && (
         <footer className="border-t border-tierra-200 bg-white/70 mt-12">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span className="font-semibold text-agro-900">AgroConecta RD · Del campo al mercado, sin barreras.</span>
@@ -43,10 +116,12 @@ function LayoutShell() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <HashRouter>
-        <LayoutShell />
-      </HashRouter>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <HashRouter>
+          <LayoutShell />
+        </HashRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

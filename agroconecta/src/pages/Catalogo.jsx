@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -6,8 +6,10 @@ import {
   actualizarProducto,
   eliminarProducto,
   obtenerProductos,
+  FALLBACK_IMAGEN_SVG,
 } from '../services/productosService';
 import { formatDOP, calcularDiasRestantes } from '../utils/formatters';
+import { CATEGORIAS_PRODUCTO, PROVINCIAS_RD, UNIDADES_PRODUCTO, normalizarTexto } from '../utils/constants';
 import Badge from '../components/ui/Badge';
 import {
   PlusCircle,
@@ -21,10 +23,11 @@ import {
   ArrowUpRight,
   X,
   CheckCircle2,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 
-const CATEGORIAS = ['Todas', 'Hortalizas', 'Frutas', 'Víveres y Tubérculos', 'Granos y Cereales'];
-const ZONAS = ['Constanza', 'San Cristóbal', 'Santo Domingo', 'La Vega', 'Baní', 'Santiago', 'Azua', 'Moca'];
+const CATEGORIAS = ['Todas', ...CATEGORIAS_PRODUCTO];
 
 const FORM_INICIAL = (ubicacion = 'Constanza') => ({
   nombre: '',
@@ -33,14 +36,22 @@ const FORM_INICIAL = (ubicacion = 'Constanza') => ({
   precio: '',
   unidad: 'kg',
   cantidad: '',
-  ubicacion,
+  ubicacion: PROVINCIAS_RD.includes(ubicacion) ? ubicacion : 'Constanza',
   fechaLimite: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0],
 });
+
+function esClickFuera(e, dialog) {
+  const r = dialog.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+}
 
 export default function Catalogo() {
   const { userData } = useAuth();
   const navigate = useNavigate();
   const [productos, setProductos] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState('');
+  const [guardando, setGuardando] = useState(false);
   const [filtroTexto, setFiltroTexto] = useState('');
   const [filtroZona, setFiltroZona] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('Todas');
@@ -48,16 +59,54 @@ export default function Catalogo() {
   const [editandoId, setEditandoId] = useState(null);
   const [imagen, setImagen] = useState(null);
   const [nuevoProd, setNuevoProd] = useState(() => FORM_INICIAL(userData?.ubicacion || 'Constanza'));
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState(null);
+  const [loteAEliminar, setLoteAEliminar] = useState(null);
+  const [eliminando, setEliminando] = useState(false);
 
-  const cargar = async () => setProductos(await obtenerProductos());
+  const confirmDialogRef = useRef(null);
+  const pressedOutsideRef = useRef(false);
+  const confirmTituloId = useId();
+
+  const cargar = async () => {
+    setCargando(true);
+    setErrorCarga('');
+    try {
+      const lista = await obtenerProductos();
+      setProductos(lista);
+    } catch (err) {
+      setErrorCarga(err?.message || 'No se pudo cargar el catálogo de cosechas.');
+    } finally {
+      setCargando(false);
+    }
+  };
+
   useEffect(() => {
-    cargar();
+    let activo = true;
+    obtenerProductos()
+      .then((lista) => {
+        if (activo) setProductos(lista);
+      })
+      .catch((err) => {
+        if (activo) setErrorCarga(err?.message || 'No se pudo cargar el catálogo de cosechas.');
+      })
+      .finally(() => {
+        if (activo) setCargando(false);
+      });
+    return () => {
+      activo = false;
+    };
   }, []);
 
-  const mostrarAviso = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3500);
+  useEffect(() => {
+    const dialog = confirmDialogRef.current;
+    if (!dialog) return;
+    if (loteAEliminar && !dialog.open) dialog.showModal();
+    if (!loteAEliminar && dialog.open) dialog.close();
+  }, [loteAEliminar]);
+
+  const mostrarAviso = (texto, tipo = 'ok') => {
+    setToast({ texto, tipo });
+    setTimeout(() => setToast(null), 4000);
   };
 
   const abrirNuevo = () => {
@@ -86,35 +135,60 @@ export default function Catalogo() {
 
   const handlePublicar = async (e) => {
     e.preventDefault();
-    if (editandoId) {
-      await actualizarProducto(editandoId, nuevoProd);
-      mostrarAviso('Lote actualizado correctamente.');
-    } else {
-      await crearProducto(
-        { ...nuevoProd, agricultorId: userData.uid, agricultorNombre: userData.nombre },
-        imagen
-      );
-      mostrarAviso('¡Nuevo lote publicado en el catálogo!');
+    if (guardando) return;
+    setGuardando(true);
+    try {
+      if (editandoId) {
+        await actualizarProducto(editandoId, nuevoProd, imagen);
+        mostrarAviso('Lote actualizado correctamente.');
+      } else {
+        await crearProducto(
+          {
+            ...nuevoProd,
+            agricultorId: userData.uid,
+            agricultorNombre: userData.nombre,
+            agricultorTelefono: userData.telefono || '',
+          },
+          imagen
+        );
+        mostrarAviso('¡Nuevo lote publicado en el catálogo!');
+      }
+      setMostrarForm(false);
+      setEditandoId(null);
+      setNuevoProd(FORM_INICIAL(userData?.ubicacion || 'Constanza'));
+      setImagen(null);
+      await cargar();
+    } catch (err) {
+      mostrarAviso(err?.message || 'No se pudo guardar el lote.', 'err');
+    } finally {
+      setGuardando(false);
     }
-    setMostrarForm(false);
-    setEditandoId(null);
-    setNuevoProd(FORM_INICIAL(userData?.ubicacion || 'Constanza'));
-    setImagen(null);
-    cargar();
   };
 
-  const handleEliminar = async (id, nombre) => {
-    await eliminarProducto(id);
-    mostrarAviso(`Lote "${nombre}" eliminado del catálogo.`);
-    cargar();
+  const confirmarEliminacion = async () => {
+    if (!loteAEliminar || eliminando) return;
+    setEliminando(true);
+    try {
+      await eliminarProducto(loteAEliminar.id);
+      mostrarAviso(`Lote "${loteAEliminar.nombre}" eliminado del catálogo.`);
+      setLoteAEliminar(null);
+      await cargar();
+    } catch (err) {
+      mostrarAviso(err?.message || 'No se pudo eliminar el lote.', 'err');
+      setLoteAEliminar(null);
+    } finally {
+      setEliminando(false);
+    }
   };
 
   const filtrados = useMemo(() => {
+    const queryNorm = normalizarTexto(filtroTexto);
     return productos.filter((p) => {
       const matchNombre =
-        p.nombre.toLowerCase().includes(filtroTexto.toLowerCase()) ||
-        (p.agricultorNombre || '').toLowerCase().includes(filtroTexto.toLowerCase());
-      const matchZona = filtroZona ? p.ubicacion === filtroZona : true;
+        !queryNorm ||
+        normalizarTexto(p.nombre).includes(queryNorm) ||
+        normalizarTexto(p.agricultorNombre || '').includes(queryNorm);
+      const matchZona = filtroZona ? normalizarTexto(p.ubicacion) === normalizarTexto(filtroZona) : true;
       const matchCat = filtroCategoria === 'Todas' ? true : p.categoria === filtroCategoria;
       return matchNombre && matchZona && matchCat;
     });
@@ -122,21 +196,35 @@ export default function Catalogo() {
 
   const resumen = useMemo(() => {
     const activos = productos.filter((p) => Number(p.cantidad) > 0);
-    const urgentes = activos.filter((p) => calcularDiasRestantes(p.fechaLimite) <= 3);
+    const urgentes = activos.filter((p) => {
+      const dias = calcularDiasRestantes(p.fechaLimite);
+      return dias >= 0 && dias <= 3;
+    });
     const totalUnidades = activos.reduce((sum, p) => sum + Number(p.cantidad || 0), 0);
     return { activos: activos.length, urgentes: urgentes.length, totalUnidades };
   }, [productos]);
+
+  const soportaClosedBy = typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
       {/* Toast */}
       {toast && (
-        <div className="animate-fade-up flex items-center justify-between gap-3 bg-agro-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium">
+        <div
+          role={toast.tipo === 'err' ? 'alert' : 'status'}
+          className={`animate-fade-up flex items-center justify-between gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium ${
+            toast.tipo === 'err' ? 'bg-rose-700 text-white' : 'bg-agro-900 text-white'
+          }`}
+        >
           <span className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-agro-300 shrink-0" />
-            {toast}
+            {toast.tipo === 'err' ? (
+              <AlertCircle className="w-4 h-4 text-rose-200 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-agro-300 shrink-0" />
+            )}
+            {toast.texto}
           </span>
-          <button type="button" onClick={() => setToast('')} className="text-agro-200 hover:text-white cursor-pointer">
+          <button type="button" onClick={() => setToast(null)} className="text-white/75 hover:text-white cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -239,10 +327,11 @@ export default function Catalogo() {
               onChange={(e) => setNuevoProd({ ...nuevoProd, categoria: e.target.value })}
               className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
             >
-              <option>Hortalizas</option>
-              <option>Frutas</option>
-              <option>Víveres y Tubérculos</option>
-              <option>Granos y Cereales</option>
+              {CATEGORIAS_PRODUCTO.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -277,9 +366,11 @@ export default function Catalogo() {
                 onChange={(e) => setNuevoProd({ ...nuevoProd, unidad: e.target.value })}
                 className="w-1/3 border border-slate-300 rounded-xl px-2.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
               >
-                <option value="kg">kg</option>
-                <option value="quintal">quintal</option>
-                <option value="unidad">unidad</option>
+                {UNIDADES_PRODUCTO.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -291,8 +382,10 @@ export default function Catalogo() {
               onChange={(e) => setNuevoProd({ ...nuevoProd, ubicacion: e.target.value })}
               className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
             >
-              {ZONAS.map((z) => (
-                <option key={z} value={z}>{z}</option>
+              {PROVINCIAS_RD.map((z) => (
+                <option key={z} value={z}>
+                  {z}
+                </option>
               ))}
             </select>
           </div>
@@ -318,17 +411,17 @@ export default function Catalogo() {
             />
           </div>
 
-          {!editandoId && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Foto del lote (opcional)</label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => setImagen(e.target.files[0])}
-                className="w-full text-xs text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-agro-50 file:text-agro-800 hover:file:bg-agro-100"
-              />
-            </div>
-          )}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {editandoId ? 'Reemplazar foto (opcional)' : 'Foto del lote (opcional)'}
+            </label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setImagen(e.target.files?.[0] || null)}
+              className="w-full text-xs text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-agro-50 file:text-agro-800 hover:file:bg-agro-100"
+            />
+          </div>
 
           <div className="md:col-span-3 flex justify-end gap-2.5 pt-2">
             <button
@@ -340,9 +433,10 @@ export default function Catalogo() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-agro-700 hover:bg-agro-800 text-white text-sm font-bold shadow-xs transition-colors cursor-pointer"
+              disabled={guardando}
+              className="px-5 py-2 rounded-xl bg-agro-700 hover:bg-agro-800 disabled:opacity-60 text-white text-sm font-bold shadow-xs transition-colors cursor-pointer"
             >
-              {editandoId ? 'Guardar cambios' : 'Publicar cosecha'}
+              {guardando ? 'Guardando…' : editandoId ? 'Guardar cambios' : 'Publicar cosecha'}
             </button>
           </div>
         </form>
@@ -367,8 +461,10 @@ export default function Catalogo() {
             className="border border-slate-200 rounded-xl px-3.5 py-2 text-sm bg-tierra-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-agro-600/25 focus:border-agro-600"
           >
             <option value="">Todas las zonas</option>
-            {ZONAS.map((z) => (
-              <option key={z} value={z}>{z}</option>
+            {PROVINCIAS_RD.map((z) => (
+              <option key={z} value={z}>
+                {z}
+              </option>
             ))}
           </select>
         </div>
@@ -382,9 +478,7 @@ export default function Catalogo() {
                 type="button"
                 onClick={() => setFiltroCategoria(cat)}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-agro-900 text-white'
-                    : 'bg-tierra-100 text-slate-700 hover:bg-tierra-200'
+                  active ? 'bg-agro-900 text-white' : 'bg-tierra-100 text-slate-700 hover:bg-tierra-200'
                 }`}
               >
                 {cat}
@@ -394,8 +488,33 @@ export default function Catalogo() {
         </div>
       </div>
 
-      {/* Product Grid */}
-      {filtrados.length === 0 ? (
+      {/* Error / Loading / Product Grid */}
+      {errorCarga ? (
+        <div role="alert" className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center space-y-3">
+          <p className="text-sm font-bold text-rose-800">{errorCarga}</p>
+          <button
+            type="button"
+            onClick={cargar}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Reintentar
+          </button>
+        </div>
+      ) : cargando ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="bg-white rounded-2xl border border-tierra-200 overflow-hidden animate-pulse">
+              <div className="h-48 bg-tierra-100" />
+              <div className="p-5 space-y-3">
+                <div className="h-5 bg-tierra-100 rounded-lg w-2/3" />
+                <div className="h-3.5 bg-tierra-100 rounded-lg w-1/2" />
+                <div className="h-10 bg-tierra-100 rounded-xl w-full" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filtrados.length === 0 ? (
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
           <p className="text-slate-600 font-semibold">No se encontraron lotes con esos filtros.</p>
           <button
@@ -415,6 +534,7 @@ export default function Catalogo() {
           {filtrados.map((prod) => {
             const dias = calcularDiasRestantes(prod.fechaLimite);
             const agotado = Number(prod.cantidad) <= 0;
+            const vencido = dias < 0;
             const esMio = userData?.rol === 'agricultor' && prod.agricultorId === userData.uid;
 
             return (
@@ -424,9 +544,13 @@ export default function Catalogo() {
               >
                 <div className="relative h-48 bg-tierra-100 overflow-hidden">
                   <img
-                    src={prod.imagenUrl}
+                    src={prod.imagenUrl || FALLBACK_IMAGEN_SVG}
                     alt={prod.nombre}
                     loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = FALLBACK_IMAGEN_SVG;
+                    }}
                     className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
@@ -437,9 +561,13 @@ export default function Catalogo() {
                   <div className="absolute top-3 right-3">
                     {agotado ? (
                       <Badge variant="gray">Agotado</Badge>
+                    ) : vencido ? (
+                      <Badge variant="red" className="shadow-xs">
+                        Vencido
+                      </Badge>
                     ) : dias <= 3 ? (
                       <Badge variant="red" className="shadow-xs">
-                        Urgente · {Math.max(0, dias)}d
+                        {dias === 0 ? 'Vence hoy' : `Urgente · ${dias}d`}
                       </Badge>
                     ) : (
                       <Badge variant="green" className="bg-white/95 shadow-xs">
@@ -465,9 +593,7 @@ export default function Catalogo() {
                       Productor: <strong className="text-slate-700">{prod.agricultorNombre}</strong>
                     </p>
 
-                    <p className="text-sm text-slate-600 mt-2.5 line-clamp-2 leading-relaxed">
-                      {prod.descripcion}
-                    </p>
+                    <p className="text-sm text-slate-600 mt-2.5 line-clamp-2 leading-relaxed">{prod.descripcion}</p>
                   </div>
 
                   <div className="space-y-3 pt-3 border-t border-tierra-100">
@@ -487,7 +613,7 @@ export default function Catalogo() {
                       </span>
                     </div>
 
-                    {userData?.rol === 'comprador' && !agotado && (
+                    {userData?.rol === 'comprador' && !agotado && !vencido && (
                       <button
                         type="button"
                         onClick={() =>
@@ -496,6 +622,7 @@ export default function Catalogo() {
                               prellenar: {
                                 productoRequerido: prod.nombre,
                                 cantidadRequerida: Math.min(100, Number(prod.cantidad)),
+                                unidad: prod.unidad || 'kg',
                                 presupuestoMax: Math.round(Number(prod.precio) * 1.05),
                                 ubicacion: prod.ubicacion,
                               },
@@ -520,7 +647,7 @@ export default function Catalogo() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleEliminar(prod.id, prod.nombre)}
+                          onClick={() => setLoteAEliminar(prod)}
                           className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-slate-200 hover:border-rose-500 text-xs font-semibold text-slate-600 hover:text-rose-600 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Eliminar
@@ -534,6 +661,61 @@ export default function Catalogo() {
           })}
         </div>
       )}
+
+      {/* Native Confirmation Dialog before deleting a lot */}
+      <dialog
+        ref={confirmDialogRef}
+        aria-labelledby={confirmTituloId}
+        {...{ closedby: 'any' }}
+        onClose={() => {
+          if (!eliminando) setLoteAEliminar(null);
+        }}
+        onPointerDown={(e) => {
+          if (!soportaClosedBy && !eliminando && confirmDialogRef.current) {
+            pressedOutsideRef.current = esClickFuera(e, confirmDialogRef.current);
+          }
+        }}
+        onPointerUp={(e) => {
+          if (
+            !soportaClosedBy &&
+            !eliminando &&
+            confirmDialogRef.current &&
+            pressedOutsideRef.current &&
+            esClickFuera(e, confirmDialogRef.current)
+          ) {
+            setLoteAEliminar(null);
+          }
+          pressedOutsideRef.current = false;
+        }}
+        className="w-full max-w-sm rounded-2xl bg-white text-slate-900 border border-rose-200 shadow-2xl p-6 m-auto"
+      >
+        <h1 id={confirmTituloId} className="text-lg font-extrabold text-slate-900">
+          Eliminar lote de cosecha
+        </h1>
+        <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+          ¿Seguro que deseas eliminar <strong>{loteAEliminar?.nombre}</strong>? Esta acción retirará el lote del catálogo.
+        </p>
+        <div className="flex justify-end gap-2 mt-5">
+          <button
+            type="button"
+            autoFocus
+            disabled={eliminando}
+            onClick={() => setLoteAEliminar(null)}
+            className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-60"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={eliminando}
+            onClick={confirmarEliminacion}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            {eliminando ? 'Eliminando…' : 'Sí, eliminar'}
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }

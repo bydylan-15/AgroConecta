@@ -1,0 +1,34 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidImage(maxMb) {
+      return request.resource != null
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)')
+        && request.resource.size <= maxMb * 1024 * 1024;
+    }
+
+    // Fotos de perfil: solo el propietario puede subir/reemplazar su imagen (máx. 2 MB)
+    match /perfiles/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && fileName.matches('^' + request.auth.uid + '_.*')
+        && isValidImage(2);
+    }
+
+    // Fotos de lotes de productos: usuarios autenticados, solo imágenes (máx. 5 MB)
+    match /productos/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isValidImage(5);
+    }
+
+    // Bloqueo por defecto para cualquier otra ruta
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

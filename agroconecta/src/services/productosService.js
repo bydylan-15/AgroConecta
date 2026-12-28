@@ -1,9 +1,16 @@
 import { db, storage, isFirebaseConfigured } from './firebase';
 import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { safeJsonParse } from '../utils/constants';
 
 const DEMO_KEY = 'agro_demo_productos_v2';
 const fechaEnDias = (dias) => new Date(Date.now() + dias * 86400000).toISOString().split('T')[0];
+
+export const FALLBACK_IMAGEN_SVG =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><rect width="400" height="260" fill="#ecfdf5"/><circle cx="200" cy="115" r="42" fill="#15803d" opacity="0.15"/><path d="M200 84c-20 0-34 15-34 34 0 18 14 30 34 30s34-12 34-30c0-19-14-34-34-34zm0 16c9 0 16 7 16 16s-7 16-16 16-16-7-16-16 7-16 16-16z" fill="#15803d"/><text x="200" y="195" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#14532d">AgroConecta RD</text></svg>'
+  );
 
 const IMAGEN_POR_CATEGORIA = {
   Hortalizas: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=700&q=80',
@@ -23,6 +30,7 @@ const DATOS_INICIALES = [
     cantidad: 150,
     agricultorId: 'demo-agricultor',
     agricultorNombre: 'Finquita Valle Verde',
+    agricultorTelefono: '809-555-0142',
     ubicacion: 'Constanza',
     fechaLimite: fechaEnDias(2),
     imagenUrl: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=700&q=80',
@@ -37,6 +45,7 @@ const DATOS_INICIALES = [
     cantidad: 120,
     agricultorId: 'demo-agricultor-3',
     agricultorNombre: 'Finca Los Hidalgos',
+    agricultorTelefono: '809-555-0177',
     ubicacion: 'San Cristóbal',
     fechaLimite: fechaEnDias(6),
     imagenUrl: 'https://images.unsplash.com/photo-1546094096-0df4bcaaa337?auto=format&fit=crop&w=700&q=80',
@@ -51,6 +60,7 @@ const DATOS_INICIALES = [
     cantidad: 500,
     agricultorId: 'demo-agricultor-2',
     agricultorNombre: 'Agropecuaria del Sur',
+    agricultorTelefono: '829-555-0188',
     ubicacion: 'Baní',
     fechaLimite: fechaEnDias(5),
     imagenUrl: 'https://images.unsplash.com/photo-1603833665858-e61d17a86224?auto=format&fit=crop&w=700&q=80',
@@ -65,6 +75,7 @@ const DATOS_INICIALES = [
     cantidad: 200,
     agricultorId: 'demo-agricultor',
     agricultorNombre: 'Finquita Valle Verde',
+    agricultorTelefono: '809-555-0142',
     ubicacion: 'Constanza',
     fechaLimite: fechaEnDias(1),
     imagenUrl: 'https://images.unsplash.com/photo-1618512496248-a07fe83aa8cb?auto=format&fit=crop&w=700&q=80',
@@ -79,6 +90,7 @@ const DATOS_INICIALES = [
     cantidad: 180,
     agricultorId: 'demo-agricultor-2',
     agricultorNombre: 'Agropecuaria del Sur',
+    agricultorTelefono: '829-555-0188',
     ubicacion: 'Azua',
     fechaLimite: fechaEnDias(7),
     imagenUrl: 'https://images.unsplash.com/photo-1508747703725-719777637510?auto=format&fit=crop&w=700&q=80',
@@ -93,6 +105,7 @@ const DATOS_INICIALES = [
     cantidad: 240,
     agricultorId: 'demo-agricultor',
     agricultorNombre: 'Finquita Valle Verde',
+    agricultorTelefono: '809-555-0142',
     ubicacion: 'San Cristóbal',
     fechaLimite: fechaEnDias(3),
     imagenUrl: 'https://images.unsplash.com/photo-1523049673857-eb18f1d7b578?auto=format&fit=crop&w=700&q=80',
@@ -109,12 +122,12 @@ function leerArchivoComoDataUrl(archivo) {
 }
 
 function getLocalProductos() {
-  const saved = localStorage.getItem(DEMO_KEY);
-  if (!saved) {
+  const parsed = safeJsonParse(localStorage.getItem(DEMO_KEY), null);
+  if (!Array.isArray(parsed)) {
     localStorage.setItem(DEMO_KEY, JSON.stringify(DATOS_INICIALES));
     return DATOS_INICIALES;
   }
-  return JSON.parse(saved);
+  return parsed;
 }
 
 export function resetearProductosDemo() {
@@ -124,6 +137,15 @@ export function resetearProductosDemo() {
 
 export async function crearProducto(datos, archivoImagen) {
   let imagenUrl = IMAGEN_POR_CATEGORIA[datos.categoria] || IMAGEN_POR_CATEGORIA.Hortalizas;
+
+  if (archivoImagen) {
+    if (!archivoImagen.type.startsWith('image/')) {
+      throw new Error('Selecciona una imagen válida (JPG, PNG o WebP).');
+    }
+    if (archivoImagen.size > 5 * 1024 * 1024) {
+      throw new Error('La imagen del lote no puede superar los 5 MB.');
+    }
+  }
 
   if (!isFirebaseConfigured) {
     if (archivoImagen) {
@@ -156,21 +178,49 @@ export async function crearProducto(datos, archivoImagen) {
   });
 }
 
-export async function actualizarProducto(id, cambios) {
+export async function actualizarProducto(id, cambios, archivoImagen = null) {
+  if (archivoImagen) {
+    if (!archivoImagen.type.startsWith('image/')) {
+      throw new Error('Selecciona una imagen válida (JPG, PNG o WebP).');
+    }
+    if (archivoImagen.size > 5 * 1024 * 1024) {
+      throw new Error('La imagen del lote no puede superar los 5 MB.');
+    }
+  }
+
   if (!isFirebaseConfigured) {
+    let nuevaImagenUrl;
+    if (archivoImagen) {
+      nuevaImagenUrl = await leerArchivoComoDataUrl(archivoImagen);
+    }
     const lista = getLocalProductos().map((p) =>
       p.id === id
-        ? { ...p, ...cambios, precio: Number(cambios.precio), cantidad: Number(cambios.cantidad) }
+        ? {
+            ...p,
+            ...cambios,
+            precio: Number(cambios.precio),
+            cantidad: Number(cambios.cantidad),
+            ...(nuevaImagenUrl ? { imagenUrl: nuevaImagenUrl } : {}),
+          }
         : p
     );
     localStorage.setItem(DEMO_KEY, JSON.stringify(lista));
     return;
   }
-  await updateDoc(doc(db, 'productos', id), {
+
+  const payload = {
     ...cambios,
     precio: Number(cambios.precio),
     cantidad: Number(cambios.cantidad),
-  });
+  };
+
+  if (archivoImagen) {
+    const storageRef = ref(storage, `productos/${Date.now()}_${archivoImagen.name}`);
+    await uploadBytes(storageRef, archivoImagen);
+    payload.imagenUrl = await getDownloadURL(storageRef);
+  }
+
+  await updateDoc(doc(db, 'productos', id), payload);
 }
 
 export async function eliminarProducto(id) {

@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { obtenerProductos } from '../services/productosService';
 import { obtenerPedidos } from '../services/comercioService';
 import { calcularDiasRestantes, formatDOP } from '../utils/formatters';
+import { normalizarTexto } from '../utils/constants';
 import Badge from '../components/ui/Badge';
 import {
   AlertTriangle,
@@ -25,17 +27,55 @@ const SENSORES_BASE = [
 ];
 
 export default function Dashboard() {
+  const { userData } = useAuth();
   const [productos, setProductos] = useState([]);
   const [pedidos, setPedidos] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState('');
   const [sensores, setSensores] = useState(SENSORES_BASE);
   const [ultimaLectura, setUltimaLectura] = useState(() =>
     new Date().toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   );
 
+  const cargarDatos = useCallback(async () => {
+    setCargando(true);
+    setErrorCarga('');
+    try {
+      const [prods, peds] = await Promise.all([
+        obtenerProductos(),
+        obtenerPedidos(userData?.uid ? { uid: userData.uid, rol: userData.rol } : {}),
+      ]);
+      setProductos(prods);
+      setPedidos(peds);
+    } catch (err) {
+      setErrorCarga(err?.message || 'No se pudieron cargar los indicadores del panel.');
+    } finally {
+      setCargando(false);
+    }
+  }, [userData]);
+
   useEffect(() => {
-    obtenerProductos().then(setProductos);
-    obtenerPedidos().then(setPedidos);
-  }, []);
+    let activo = true;
+    Promise.all([
+      obtenerProductos(),
+      obtenerPedidos(userData?.uid ? { uid: userData.uid, rol: userData.rol } : {}),
+    ])
+      .then(([prods, peds]) => {
+        if (!activo) return;
+        setProductos(prods);
+        setPedidos(peds);
+        setErrorCarga('');
+      })
+      .catch((err) => {
+        if (activo) setErrorCarga(err?.message || 'No se pudieron cargar los indicadores del panel.');
+      })
+      .finally(() => {
+        if (activo) setCargando(false);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [userData]);
 
   const simularLectura = () => {
     setSensores((prev) =>
@@ -54,35 +94,49 @@ export default function Dashboard() {
     );
   };
 
-  const alertasUrgentes = productos.filter((p) => calcularDiasRestantes(p.fechaLimite) <= 3 && Number(p.cantidad) > 0);
-  const grupos = {};
+  const alertasUrgentes = productos.filter((p) => {
+    const dias = calcularDiasRestantes(p.fechaLimite);
+    return dias >= 0 && dias <= 3 && Number(p.cantidad) > 0;
+  });
+  const lotesVencidos = productos.filter((p) => calcularDiasRestantes(p.fechaLimite) < 0 && Number(p.cantidad) > 0);
+
+  // Agrupación normalizada (sin distinguir mayúsculas ni tildes) y separada por unidad
+  const gruposMap = new Map();
   productos.forEach((p) => {
-    const key = p.nombre.trim();
-    if (!grupos[key]) grupos[key] = [];
-    grupos[key].push(Number(p.precio));
+    const unidad = (p.unidad || 'ud').trim().toLowerCase();
+    const clave = `${normalizarTexto(p.nombre)}::${unidad}`;
+    if (!gruposMap.has(clave)) {
+      gruposMap.set(clave, {
+        label: `${p.nombre.trim()} (${unidad})`,
+        precios: [],
+      });
+    }
+    gruposMap.get(clave).precios.push(Number(p.precio));
   });
 
-  const etiquetas = Object.keys(grupos);
+  const gruposLista = Array.from(gruposMap.values());
   const chartData = {
-    labels: etiquetas.length ? etiquetas : ['Tomates Barceló', 'Plátano Barahonero', 'Cebolla Roja'],
+    labels: gruposLista.length
+      ? gruposLista.map((g) => g.label)
+      : ['Tomates Barceló (kg)', 'Plátano Barahonero (unidad)', 'Cebolla Roja (kg)'],
     datasets: [
       {
         label: 'Mínimo (RD$)',
-        data: etiquetas.length ? etiquetas.map((k) => Math.min(...grupos[k])) : [42, 22, 48],
+        data: gruposLista.length ? gruposLista.map((g) => Math.min(...g.precios)) : [42, 22, 48],
         backgroundColor: '#16a34a',
         borderRadius: 6,
       },
       {
         label: 'Promedio (RD$)',
-        data: etiquetas.length
-          ? etiquetas.map((k) => Math.round(grupos[k].reduce((a, b) => a + b, 0) / grupos[k].length))
+        data: gruposLista.length
+          ? gruposLista.map((g) => Math.round(g.precios.reduce((a, b) => a + b, 0) / g.precios.length))
           : [45, 22, 51],
         backgroundColor: '#0284c7',
         borderRadius: 6,
       },
       {
         label: 'Máximo (RD$)',
-        data: etiquetas.length ? etiquetas.map((k) => Math.max(...grupos[k])) : [47, 22, 54],
+        data: gruposLista.length ? gruposLista.map((g) => Math.max(...g.precios)) : [47, 22, 54],
         backgroundColor: '#d97706',
         borderRadius: 6,
       },
@@ -113,7 +167,8 @@ export default function Dashboard() {
     },
   };
 
-  const volumenComercializado = pedidos.reduce((acc, p) => acc + Number(p.total || 0), 0);
+  const pedidosActivos = pedidos.filter((p) => p.estado !== 'cancelado');
+  const volumenComercializado = pedidosActivos.reduce((acc, p) => acc + Number(p.total || 0), 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
@@ -127,33 +182,55 @@ export default function Dashboard() {
         </p>
       </div>
 
+      {errorCarga && (
+        <div role="alert" className="bg-rose-50 border border-rose-200 rounded-2xl p-5 flex items-center justify-between gap-3">
+          <p className="text-sm font-bold text-rose-800">{errorCarga}</p>
+          <button
+            type="button"
+            onClick={cargarDatos}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Reintentar
+          </button>
+        </div>
+      )}
+
       {/* KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-tierra-200 shadow-card flex items-start justify-between">
           <div>
             <p className="text-xs font-semibold text-slate-500 uppercase">Lotes publicados</p>
-            <p className="text-3xl font-extrabold text-slate-900 tabular-nums mt-1">{productos.length}</p>
+            <p className="text-3xl font-extrabold text-slate-900 tabular-nums mt-1">
+              {cargando ? '—' : productos.length}
+            </p>
           </div>
           <div className="p-2.5 rounded-xl bg-agro-50 text-agro-700"><Package className="w-5 h-5" /></div>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-tierra-200 shadow-card flex items-start justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase">Pedidos cerrados</p>
-            <p className="text-3xl font-extrabold text-agro-700 tabular-nums mt-1">{pedidos.length}</p>
+            <p className="text-xs font-semibold text-slate-500 uppercase">Tus pedidos activos</p>
+            <p className="text-3xl font-extrabold text-agro-700 tabular-nums mt-1">
+              {cargando ? '—' : pedidosActivos.length}
+            </p>
           </div>
           <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700"><PackageCheck className="w-5 h-5" /></div>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-tierra-200 shadow-card flex items-start justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase">Volumen transado</p>
-            <p className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1.5">{formatDOP(volumenComercializado)}</p>
+            <p className="text-xs font-semibold text-slate-500 uppercase">Tu volumen transado</p>
+            <p className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1.5">
+              {cargando ? '—' : formatDOP(volumenComercializado)}
+            </p>
           </div>
           <div className="p-2.5 rounded-xl bg-amber-50 text-amber-700"><DollarSign className="w-5 h-5" /></div>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-tierra-200 shadow-card flex items-start justify-between">
           <div>
             <p className="text-xs font-semibold text-slate-500 uppercase">Alertas ≤ 3 días</p>
-            <p className="text-3xl font-extrabold text-rose-600 tabular-nums mt-1">{alertasUrgentes.length}</p>
+            <p className="text-3xl font-extrabold text-rose-600 tabular-nums mt-1">
+              {cargando ? '—' : alertasUrgentes.length}
+            </p>
           </div>
           <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600"><AlertTriangle className="w-5 h-5" /></div>
         </div>
@@ -200,11 +277,32 @@ export default function Dashboard() {
                         </p>
                       </div>
                       <Badge variant="red" className="shrink-0">
-                        {dias <= 0 ? 'Vence hoy' : `En ${dias} día(s)`}
+                        {dias === 0 ? 'Vence hoy' : `En ${dias} día(s)`}
                       </Badge>
                     </div>
                   );
                 })
+              )}
+
+              {lotesVencidos.length > 0 && (
+                <div className="pt-2 border-t border-tierra-100">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                    Lotes vencidos ({lotesVencidos.length}) — requieren retiro o actualización
+                  </p>
+                  <div className="space-y-2">
+                    {lotesVencidos.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-2.5 rounded-xl bg-stone-100 border border-stone-200 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="font-semibold text-slate-700 truncate">
+                          {item.nombre} ({item.agricultorNombre})
+                        </span>
+                        <Badge variant="gray">Vencido</Badge>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           </div>
@@ -216,11 +314,11 @@ export default function Dashboard() {
               <TrendingUp className="w-5 h-5 text-agro-600" />
               Análisis de Precios en AgroConecta (RD$)
             </h2>
-            <Badge variant="blue">Datos internos AgroConecta</Badge>
+            <Badge variant="blue">Agrupado por producto y unidad</Badge>
           </div>
           <p className="text-xs text-slate-500 mb-4">
-            Valores mínimo, promedio y máximo calculados a partir de publicaciones activas (no representan precios
-            oficiales de mercado).
+            Valores mínimo, promedio y máximo calculados a partir de publicaciones activas (normalizados sin tildes y
+            separados por unidad).
           </p>
           <Bar data={chartData} options={chartOptions} />
         </div>

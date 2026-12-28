@@ -1,0 +1,505 @@
+rules_version = '2';
+
+// ===============================================================
+// AgroConecta RD — Cloud Firestore Security Rules (Prototype)
+// ===============================================================
+//
+// Assumed Data Model
+// ===============================================================
+//
+// 1. Collection: usuarios/{userId}
+//    Document ID: Firebase Auth UID (must equal `uid` field)
+//    Access: Strictly private to owner (contains PII: correo, telefono).
+//    Fields:
+//      - uid: string (required, immutable, must equal userId)
+//      - nombre: string (required, 1..120 chars)
+//      - correo: string (required, valid email, 3..160 chars)
+//      - rol: string (required, immutable, enum: 'agricultor' | 'comprador')
+//      - telefono: string (optional, 0..30 chars)
+//      - ubicacion: string (required, 1..80 chars)
+//      - fotoUrl: string (optional, 0..2048 chars, '' or http(s) URL)
+//      - creadoEn: timestamp (optional, immutable)
+//
+// 2. Collection: productos/{productoId}
+//    Document ID: Auto-generated ID
+//    Access: Readable by any authenticated user; created/deleted by owning
+//            agricultor; updated by owning agricultor or (stock only) by
+//            authenticated comprador during client-side transaction.
+//    Fields:
+//      - nombre: string (required, 1..120 chars)
+//      - categoria: string (required, 1..60 chars)
+//      - descripcion: string (optional, 0..1000 chars)
+//      - precio: number (required, > 0 and <= 1000000000)
+//      - unidad: string (required, 1..30 chars)
+//      - cantidad: number (required, >= 0 and <= 1000000000)
+//      - agricultorId: string (required, immutable, 1..128 chars, == creator UID)
+//      - agricultorNombre: string (required, 1..120 chars)
+//      - agricultorTelefono: string (optional, 0..30 chars)
+//      - ubicacion: string (required, 1..80 chars)
+//      - fechaLimite: string (required, 1..20 chars)
+//      - imagenUrl: string (optional, 0..2048 chars, '' or http(s) URL)
+//      - creadoEn: timestamp (optional, immutable)
+//
+// 3. Collection: solicitudes/{solicitudId}
+//    Document ID: Auto-generated ID
+//    Access: Readable by any authenticated user; created by comprador;
+//            updated/deleted by owning comprador with state-machine guards.
+//    Fields:
+//      - compradorId: string (required, immutable, 1..128 chars, == creator UID)
+//      - compradorNombre: string (required, 1..120 chars)
+//      - compradorTelefono: string (optional, 0..30 chars)
+//      - productoRequerido: string (required, 1..120 chars)
+//      - cantidadRequerida: number (required, > 0 and <= 1000000000)
+//      - unidad: string (optional, 1..30 chars)
+//      - presupuestoMax: number (required, > 0 and <= 1000000000)
+//      - ubicacion: string (required, 1..80 chars)
+//      - estado: string (required, enum: 'abierta' | 'cerrada' | 'cancelada')
+//      - creadoEn: timestamp (optional, immutable)
+//
+// 4. Collection: ofertas/{ofertaId}
+//    Document ID: Auto-generated ID
+//    Access: Readable by any authenticated user; created/deleted (while
+//            pendiente) by owning agricultor; estado updated by owning
+//            agricultor (-> 'retirada') or solicitud owner (-> 'aceptada' |
+//            'no_seleccionada').
+//    Fields:
+//      - solicitudId: string (required, immutable, 1..128 chars)
+//      - agricultorId: string (required, immutable, 1..128 chars, == creator UID)
+//      - agricultorNombre: string (required, 1..120 chars)
+//      - agricultorTelefono: string (optional, 0..30 chars)
+//      - productoId: string (required, immutable, 1..128 chars)
+//      - productoNombre: string (required, 1..120 chars)
+//      - unidad: string (optional, 1..30 chars)
+//      - cantidadOfrecida: number (required, > 0 and <= 1000000000)
+//      - precioOfrecido: number (required, > 0 and <= 1000000000)
+//      - ubicacion: string (required, 1..80 chars)
+//      - fechaLimite: string (required, 1..20 chars)
+//      - estado: string (required, enum: 'pendiente' | 'aceptada' | 'no_seleccionada' | 'retirada')
+//      - creadoEn: timestamp (optional, immutable)
+//
+// 5. Collection: pedidos/{pedidoId}
+//    Document ID: Auto-generated ID
+//    Access: Readable ONLY by participating compradorId or agricultorId;
+//            created by comprador; status-only updates via role-scoped state
+//            machine; deletes strictly forbidden (immutable commercial ledger).
+//    Fields:
+//      - compradorId: string (required, immutable, 1..128 chars)
+//      - compradorNombre: string (required, immutable, 1..120 chars)
+//      - compradorTelefono: string (optional, immutable, 0..30 chars)
+//      - agricultorId: string (required, immutable, 1..128 chars)
+//      - agricultorNombre: string (required, immutable, 1..120 chars)
+//      - agricultorTelefono: string (optional, immutable, 0..30 chars)
+//      - solicitudId: string (optional, immutable, 1..128 chars)
+//      - ofertaId: string (required, immutable, 1..128 chars)
+//      - productoId: string (required, immutable, 1..128 chars)
+//      - productoNombre: string (required, immutable, 1..120 chars)
+//      - unidad: string (optional, immutable, 1..30 chars)
+//      - cantidad: number (required, immutable, > 0 and <= 1000000000)
+//      - precioUnitario: number (required, immutable, > 0 and <= 1000000000)
+//      - total: number (required, immutable, > 0 and <= 1000000000)
+//      - fecha: string (optional, immutable, 1..20 chars)
+//      - estado: string (required, enum: 'confirmado' | 'en_preparacion' | 'en_transito' | 'entregado' | 'cancelado')
+//      - historialEstados: list (optional, max 20 entries)
+//      - creadoEn: timestamp (optional, immutable)
+//      - actualizadoEn: timestamp (optional)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRole(rol) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == rol;
+    }
+
+    function isAgricultor() {
+      return hasRole('agricultor');
+    }
+
+    function isComprador() {
+      return hasRole('comprador');
+    }
+
+    function isSolicitudOwner(solicitudId) {
+      return isAuthenticated() &&
+        isValidDocId(solicitudId) &&
+        exists(/databases/$(database)/documents/solicitudes/$(solicitudId)) &&
+        get(/databases/$(database)/documents/solicitudes/$(solicitudId)).data.compradorId == request.auth.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isStringInRange(data[field], minLen, maxLen);
+    }
+
+    function isValidDocId(val) {
+      return isStringInRange(val, 1, 128) && !val.matches('.*/.*');
+    }
+
+    function isValidOptionalDocId(data, field) {
+      return !(field in data) || isValidDocId(data[field]);
+    }
+
+    function isValidEmail(email) {
+      return isStringInRange(email, 3, 160) &&
+        email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidOptionalUrl(data, field, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() <= maxLen &&
+         (data[field] == '' ||
+          data[field].matches('^https://.*') ||
+          data[field].matches('^http://.*')));
+    }
+
+    function isPositiveNumber(val) {
+      return val is number && val > 0 && val <= 1000000000;
+    }
+
+    function isNonNegativeNumber(val) {
+      return val is number && val >= 0 && val <= 1000000000;
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    function isValidRecentTimestamp(data, field) {
+      return !(field in data) ||
+        (data[field] is timestamp &&
+         data[field] >= request.time - duration.value(5, 'm') &&
+         data[field] <= request.time + duration.value(5, 'm'));
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) ||
+        (data[field] is list && data[field].size() <= maxSize);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUsuario(data, userId) {
+      let allowed = [
+        'uid', 'nombre', 'correo', 'rol', 'telefono',
+        'ubicacion', 'fotoUrl', 'creadoEn'
+      ];
+      let required = ['uid', 'nombre', 'correo', 'rol', 'ubicacion'];
+
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, required) &&
+        data.uid is string && data.uid == userId &&
+        isStringInRange(data.nombre, 1, 120) &&
+        isValidEmail(data.correo) &&
+        data.rol in ['agricultor', 'comprador'] &&
+        isValidOptionalString(data, 'telefono', 0, 30) &&
+        isStringInRange(data.ubicacion, 1, 80) &&
+        isValidOptionalUrl(data, 'fotoUrl', 2048) &&
+        isValidOptionalTimestamp(data, 'creadoEn');
+    }
+
+    function isValidProducto(data) {
+      let allowed = [
+        'nombre', 'categoria', 'descripcion', 'precio', 'unidad',
+        'cantidad', 'agricultorId', 'agricultorNombre', 'agricultorTelefono',
+        'ubicacion', 'fechaLimite', 'imagenUrl', 'creadoEn'
+      ];
+      let required = [
+        'nombre', 'categoria', 'precio', 'unidad', 'cantidad',
+        'agricultorId', 'agricultorNombre', 'ubicacion', 'fechaLimite'
+      ];
+
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, required) &&
+        isStringInRange(data.nombre, 1, 120) &&
+        isStringInRange(data.categoria, 1, 60) &&
+        isValidOptionalString(data, 'descripcion', 0, 1000) &&
+        isPositiveNumber(data.precio) &&
+        isStringInRange(data.unidad, 1, 30) &&
+        isNonNegativeNumber(data.cantidad) &&
+        isValidDocId(data.agricultorId) &&
+        isStringInRange(data.agricultorNombre, 1, 120) &&
+        isValidOptionalString(data, 'agricultorTelefono', 0, 30) &&
+        isStringInRange(data.ubicacion, 1, 80) &&
+        isStringInRange(data.fechaLimite, 1, 20) &&
+        isValidOptionalUrl(data, 'imagenUrl', 2048) &&
+        isValidOptionalTimestamp(data, 'creadoEn');
+    }
+
+    function isValidSolicitud(data) {
+      let allowed = [
+        'compradorId', 'compradorNombre', 'compradorTelefono',
+        'productoRequerido', 'cantidadRequerida', 'unidad',
+        'presupuestoMax', 'ubicacion', 'estado', 'creadoEn'
+      ];
+      let required = [
+        'compradorId', 'compradorNombre', 'productoRequerido',
+        'cantidadRequerida', 'presupuestoMax', 'ubicacion', 'estado'
+      ];
+
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, required) &&
+        isValidDocId(data.compradorId) &&
+        isStringInRange(data.compradorNombre, 1, 120) &&
+        isValidOptionalString(data, 'compradorTelefono', 0, 30) &&
+        isStringInRange(data.productoRequerido, 1, 120) &&
+        isPositiveNumber(data.cantidadRequerida) &&
+        isValidOptionalString(data, 'unidad', 1, 30) &&
+        isPositiveNumber(data.presupuestoMax) &&
+        isStringInRange(data.ubicacion, 1, 80) &&
+        data.estado in ['abierta', 'cerrada', 'cancelada'] &&
+        isValidOptionalTimestamp(data, 'creadoEn');
+    }
+
+    function isValidOferta(data) {
+      let allowed = [
+        'solicitudId', 'agricultorId', 'agricultorNombre', 'agricultorTelefono',
+        'productoId', 'productoNombre', 'unidad', 'cantidadOfrecida',
+        'precioOfrecido', 'ubicacion', 'fechaLimite', 'estado', 'creadoEn'
+      ];
+      let required = [
+        'solicitudId', 'agricultorId', 'agricultorNombre', 'productoId',
+        'productoNombre', 'cantidadOfrecida', 'precioOfrecido',
+        'ubicacion', 'fechaLimite', 'estado'
+      ];
+
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, required) &&
+        isValidDocId(data.solicitudId) &&
+        isValidDocId(data.agricultorId) &&
+        isStringInRange(data.agricultorNombre, 1, 120) &&
+        isValidOptionalString(data, 'agricultorTelefono', 0, 30) &&
+        isValidDocId(data.productoId) &&
+        isStringInRange(data.productoNombre, 1, 120) &&
+        isValidOptionalString(data, 'unidad', 1, 30) &&
+        isPositiveNumber(data.cantidadOfrecida) &&
+        isPositiveNumber(data.precioOfrecido) &&
+        isStringInRange(data.ubicacion, 1, 80) &&
+        isStringInRange(data.fechaLimite, 1, 20) &&
+        data.estado in ['pendiente', 'aceptada', 'no_seleccionada', 'retirada'] &&
+        isValidOptionalTimestamp(data, 'creadoEn');
+    }
+
+    function isValidPedido(data) {
+      let allowed = [
+        'compradorId', 'compradorNombre', 'compradorTelefono',
+        'agricultorId', 'agricultorNombre', 'agricultorTelefono',
+        'solicitudId', 'ofertaId', 'productoId', 'productoNombre',
+        'unidad', 'cantidad', 'precioUnitario', 'total', 'fecha',
+        'estado', 'historialEstados', 'creadoEn', 'actualizadoEn'
+      ];
+      let required = [
+        'compradorId', 'compradorNombre', 'agricultorId', 'agricultorNombre',
+        'ofertaId', 'productoId', 'productoNombre',
+        'cantidad', 'precioUnitario', 'total', 'estado'
+      ];
+
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, required) &&
+        isValidDocId(data.compradorId) &&
+        isStringInRange(data.compradorNombre, 1, 120) &&
+        isValidOptionalString(data, 'compradorTelefono', 0, 30) &&
+        isValidDocId(data.agricultorId) &&
+        isStringInRange(data.agricultorNombre, 1, 120) &&
+        isValidOptionalString(data, 'agricultorTelefono', 0, 30) &&
+        isValidOptionalDocId(data, 'solicitudId') &&
+        isValidDocId(data.ofertaId) &&
+        isValidDocId(data.productoId) &&
+        isStringInRange(data.productoNombre, 1, 120) &&
+        isValidOptionalString(data, 'unidad', 1, 30) &&
+        isPositiveNumber(data.cantidad) &&
+        isPositiveNumber(data.precioUnitario) &&
+        isPositiveNumber(data.total) &&
+        isValidOptionalString(data, 'fecha', 1, 20) &&
+        data.estado in ['confirmado', 'en_preparacion', 'en_transito', 'entregado', 'cancelado'] &&
+        isValidOptionalList(data, 'historialEstados', 20) &&
+        isValidOptionalTimestamp(data, 'creadoEn') &&
+        isValidOptionalTimestamp(data, 'actualizadoEn');
+    }
+
+    function isValidPedidoStateTransition() {
+      let prev = resource.data.estado;
+      let next = request.resource.data.estado;
+      let farmerTransition = isOwner(resource.data.agricultorId) && (
+        (prev == 'confirmado' && next in ['en_preparacion', 'cancelado']) ||
+        (prev == 'en_preparacion' && next in ['en_transito', 'cancelado'])
+      );
+      let buyerTransition = isOwner(resource.data.compradorId) && (
+        (prev == 'en_transito' && next == 'entregado') ||
+        (prev == 'confirmado' && next == 'cancelado')
+      );
+      return farmerTransition || buyerTransition;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User profiles (private to owner; protects PII: correo & telefono)
+    match /usuarios/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUsuario(request.resource.data, userId) &&
+        isValidRecentTimestamp(request.resource.data, 'creadoEn');
+
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'rol', 'creadoEn']) &&
+        isValidUsuario(request.resource.data, userId);
+
+      allow delete: if isOwner(userId);
+    }
+
+    // 2. Agricultural product listings
+    match /productos/{productoId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAgricultor() &&
+        request.resource.data.agricultorId == request.auth.uid &&
+        isValidProducto(request.resource.data) &&
+        isValidRecentTimestamp(request.resource.data, 'creadoEn');
+
+      // Farmer owner may edit listing details (except agricultorId/creadoEn).
+      // Buyer may adjust ONLY `cantidad` during client-side runTransaction
+      // order acceptance or cancellation.
+      // NOTE: For further production hardening, move stock adjustments and
+      // order settlement into trusted Cloud Functions (Admin SDK) so buyers
+      // cannot mutate product inventory directly from client code.
+      allow update: if isValidProducto(request.resource.data) && (
+        (
+          isOwner(resource.data.agricultorId) &&
+          areImmutableFieldsUnchanged(['agricultorId', 'creadoEn'])
+        ) || (
+          isComprador() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cantidad']) &&
+          isNonNegativeNumber(request.resource.data.cantidad)
+        )
+      );
+
+      allow delete: if isOwner(resource.data.agricultorId);
+    }
+
+    // 3. Buyer purchase requests
+    match /solicitudes/{solicitudId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isComprador() &&
+        request.resource.data.compradorId == request.auth.uid &&
+        request.resource.data.estado == 'abierta' &&
+        isValidSolicitud(request.resource.data) &&
+        isValidRecentTimestamp(request.resource.data, 'creadoEn');
+
+      allow update: if isOwner(resource.data.compradorId) &&
+        areImmutableFieldsUnchanged(['compradorId', 'creadoEn']) &&
+        resource.data.estado == 'abierta' &&
+        request.resource.data.estado in ['abierta', 'cerrada', 'cancelada'] &&
+        isValidSolicitud(request.resource.data);
+
+      allow delete: if isOwner(resource.data.compradorId) &&
+        resource.data.estado != 'cerrada';
+    }
+
+    // 4. Farmer offers against buyer requests
+    match /ofertas/{ofertaId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAgricultor() &&
+        request.resource.data.agricultorId == request.auth.uid &&
+        request.resource.data.estado == 'pendiente' &&
+        isValidOferta(request.resource.data) &&
+        isValidRecentTimestamp(request.resource.data, 'creadoEn') &&
+        exists(/databases/$(database)/documents/solicitudes/$(request.resource.data.solicitudId)) &&
+        get(/databases/$(database)/documents/solicitudes/$(request.resource.data.solicitudId)).data.estado == 'abierta' &&
+        exists(/databases/$(database)/documents/productos/$(request.resource.data.productoId)) &&
+        get(/databases/$(database)/documents/productos/$(request.resource.data.productoId)).data.agricultorId == request.auth.uid;
+
+      allow update: if isValidOferta(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) &&
+        resource.data.estado == 'pendiente' && (
+          (
+            isOwner(resource.data.agricultorId) &&
+            request.resource.data.estado == 'retirada'
+          ) || (
+            isSolicitudOwner(resource.data.solicitudId) &&
+            request.resource.data.estado in ['aceptada', 'no_seleccionada']
+          )
+        );
+
+      allow delete: if isOwner(resource.data.agricultorId) &&
+        resource.data.estado == 'pendiente';
+    }
+
+    // 5. Confirmed commercial orders (immutable ledger; no deletes)
+    match /pedidos/{pedidoId} {
+      allow read: if isAuthenticated() && (
+        resource.data.compradorId == request.auth.uid ||
+        resource.data.agricultorId == request.auth.uid
+      );
+
+      allow create: if isComprador() &&
+        request.resource.data.compradorId == request.auth.uid &&
+        request.resource.data.compradorId != request.resource.data.agricultorId &&
+        request.resource.data.estado == 'confirmado' &&
+        isValidPedido(request.resource.data) &&
+        isValidRecentTimestamp(request.resource.data, 'creadoEn') &&
+        isValidRecentTimestamp(request.resource.data, 'actualizadoEn');
+
+      allow update: if isValidPedido(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'historialEstados', 'actualizadoEn']) &&
+        isValidPedidoStateTransition() &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['actualizadoEn']) ||
+         isValidRecentTimestamp(request.resource.data, 'actualizadoEn'));
+
+      allow delete: if false;
+    }
+
+    // 6. Default deny-all fallback for any other path or subcollection
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

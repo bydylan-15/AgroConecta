@@ -1,4 +1,7 @@
-﻿export function calcularCompatibilidad(solicitud, oferta) {
+import { calcularDiasRestantes } from './formatters';
+import { normalizarTexto } from './constants';
+
+export function calcularCompatibilidad(solicitud, oferta) {
   const razones = [];
   let scorePrecio = 0;
   const precioOferta = Number(oferta.precioOfrecido);
@@ -18,24 +21,37 @@
   const cantRequerida = Number(solicitud.cantidadRequerida);
   const ratioCantidad = cantRequerida > 0 ? Math.min(1, cantOfrecida / cantRequerida) : 0;
   const scoreCantidad = ratioCantidad * 30;
+  const unidadLabel = oferta.unidad || solicitud.unidad || 'uds';
   razones.push(
     ratioCantidad >= 1
-      ? `Cubre el 100% de la cantidad (${cantRequerida} uds)`
+      ? `Cubre el 100% de la cantidad (${cantRequerida} ${unidadLabel})`
       : `Cubre el ${Math.round(ratioCantidad * 100)}% del volumen requerido`
   );
 
-  const mismaZona = oferta.ubicacion?.trim().toLowerCase() === solicitud.ubicacion?.trim().toLowerCase();
+  const mismaZona =
+    Boolean(oferta.ubicacion && solicitud.ubicacion) &&
+    normalizarTexto(oferta.ubicacion) === normalizarTexto(solicitud.ubicacion);
   const scoreUbicacion = mismaZona ? 20 : 8;
-  razones.push(mismaZona ? `Misma zona geográfica (${oferta.ubicacion})` : `Zona distinta (${oferta.ubicacion || 'N/A'})`);
+  razones.push(
+    mismaZona
+      ? `Misma zona geográfica (${oferta.ubicacion})`
+      : `Zona distinta (${oferta.ubicacion || 'N/A'})`
+  );
 
-  const hoy = new Date();
-  const limite = new Date(oferta.fechaLimite);
-  const diasRestantes = Math.ceil((limite - hoy) / (1000 * 60 * 60 * 24));
+  const diasRestantes = calcularDiasRestantes(oferta.fechaLimite);
   let scoreFecha = 5;
+  const vencido = diasRestantes < 0;
 
-  if (diasRestantes <= 3) {
+  if (vencido) {
+    scoreFecha = 0;
+    razones.push(`Lote vencido hace ${Math.abs(diasRestantes)} día(s) — verificar frescura`);
+  } else if (diasRestantes <= 3) {
     scoreFecha = 15;
-    razones.push(`Alta prioridad de salida (vence en ${Math.max(0, diasRestantes)} días)`);
+    razones.push(
+      diasRestantes === 0
+        ? 'Alta prioridad de salida (vence hoy)'
+        : `Alta prioridad de salida (vence en ${diasRestantes} día(s))`
+    );
   } else if (diasRestantes <= 7) {
     scoreFecha = 10;
     razones.push(`Comercialización próxima (${diasRestantes} días)`);
@@ -43,15 +59,35 @@
     razones.push(`Lote con margen amplio (${diasRestantes} días)`);
   }
 
+  if (
+    solicitud.unidad &&
+    oferta.unidad &&
+    normalizarTexto(solicitud.unidad) !== normalizarTexto(oferta.unidad)
+  ) {
+    razones.push(`Nota: unidad ofertada (${oferta.unidad}) distinta a la solicitada (${solicitud.unidad})`);
+  }
+
   const puntajeTotal = Math.round(scorePrecio + scoreCantidad + scoreUbicacion + scoreFecha);
   return {
     ...oferta,
+    vencido,
+    diasRestantes,
     puntajeTotal,
-    desglose: { precio: Math.round(scorePrecio), cantidad: Math.round(scoreCantidad), ubicacion: scoreUbicacion, fecha: scoreFecha },
+    desglose: {
+      precio: Math.round(scorePrecio),
+      cantidad: Math.round(scoreCantidad),
+      ubicacion: scoreUbicacion,
+      fecha: scoreFecha,
+    },
     razones,
   };
 }
 
 export function ordenarOfertasCompatibles(solicitud, listaOfertas) {
-  return listaOfertas.map((o) => calcularCompatibilidad(solicitud, o)).sort((a, b) => b.puntajeTotal - a.puntajeTotal);
+  return listaOfertas
+    .map((o) => calcularCompatibilidad(solicitud, o))
+    .sort((a, b) => {
+      if (a.vencido !== b.vencido) return a.vencido ? 1 : -1;
+      return b.puntajeTotal - a.puntajeTotal;
+    });
 }

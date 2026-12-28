@@ -227,6 +227,9 @@ npm run dev
 # Verificar reglas de código (Oxlint)
 npm run lint
 
+# Ejecutar pruebas unitarias (Vitest)
+npm test
+
 # Compilar para producción en dist/
 npm run build
 
@@ -239,9 +242,14 @@ npm run deploy
 
 ### Cómo activar Firebase real
 1. Crear un proyecto en [Firebase Console](https://console.firebase.google.com/).
-2. Activar **Authentication** (Correo/Contraseña), **Cloud Firestore** y **Firebase Storage**.
-3. Reemplazar los valores de `firebaseConfig` en [`agroconecta/src/services/firebase.js`](./agroconecta/src/services/firebase.js) (idealmente usando variables `import.meta.env.VITE_FIREBASE_*` en `.env`).
-4. Configurar reglas de seguridad en Firestore y Storage por `request.auth.uid` y rol.
+2. Activar **Authentication** (Correo/Contraseña y opcionalmente Google), **Cloud Firestore** y **Firebase Storage**.
+3. Copiar [`agroconecta/.env.example`](./agroconecta/.env.example) a `agroconecta/.env` y completar las variables `VITE_FIREBASE_*` (el archivo `.env` está protegido por `.gitignore`).
+4. Desplegar las reglas incluidas en [`agroconecta/firestore.rules`](./agroconecta/firestore.rules), [`agroconecta/storage.rules`](./agroconecta/storage.rules) e índices en [`agroconecta/firestore.indexes.json`](./agroconecta/firestore.indexes.json) usando `firebase deploy --only firestore,storage`.
+
+### Mejoras recientes integradas
+- **Autenticación completa:** directorio real de usuarios en modo demo con contraseñas hasheadas, recuperación y cambio de contraseña, verificación de correo, acceso con Google + pantalla de completar perfil (`CompletarPerfil.jsx`), traductor de errores en español y ocultamiento automático de controles demo cuando Firebase está activo.
+- **Seguridad y permisos:** reglas `firestore.rules` y `storage.rules` por rol y propiedad, pedidos privados filtrados por participante, adjudicación y cancelación exclusivas del dueño de la solicitud, retiro de ofertas y confirmación modal nativa antes de eliminar lotes.
+- **Flujo comercial y PWA:** seguimiento de estados del pedido (`confirmado` → `en_preparacion` → `en_transito` → `entregado` / `cancelado` con restauración de stock), botón directo de WhatsApp, comprobante imprimible, corrección de lotes vencidos y unidades en `matching.js`, iconos PNG `192×192` / `512×512`, `ErrorBoundary`, pruebas unitarias en Vitest y CI en GitHub Actions.
 
 ---
 

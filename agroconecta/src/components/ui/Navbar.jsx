@@ -26,7 +26,7 @@ const NAV_ITEMS = [
 ];
 
 export default function Navbar() {
-  const { user, userData, perfilesDemo, logout, entrarModoDemo } = useAuth();
+  const { user, userData, perfilesDemo, isFirebaseConfigured, logout, entrarModoDemo } = useAuth();
   const navigate = useNavigate();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [perfilAbierto, setPerfilAbierto] = useState(false);
@@ -309,54 +309,63 @@ export default function Navbar() {
                       Mi perfil y editar cuenta
                     </button>
 
-                    <hr aria-hidden="true" className="my-2 border-tierra-200" />
+                    {!isFirebaseConfigured && (
+                      <>
+                        <hr aria-hidden="true" className="my-2 border-tierra-200" />
 
-                    {/* Cambiar de cuenta */}
-                    <div role="group" aria-label="Cambiar de cuenta" className="space-y-1">
-                      <p className="px-3 pt-0.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Cambiar de cuenta
-                      </p>
-                      {cuentasDemo.map(({ rol, titulo, subtitulo, fotoUrl, icon: Icon, badgeClass }) => {
-                        const activa = userData.rol === rol;
-                        return (
-                          <button
-                            key={rol}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={activa}
-                            onClick={() => handleCambiarCuenta(rol)}
-                            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-600/40 ${
-                              activa
-                                ? 'bg-agro-50 text-agro-950'
-                                : 'text-slate-700 hover:bg-tierra-50'
-                            }`}
-                          >
-                            {fotoUrl ? (
-                              <img
-                                src={fotoUrl}
-                                alt={titulo}
-                                className="w-8 h-8 rounded-lg object-cover shrink-0 border border-tierra-200"
-                              />
-                            ) : (
-                              <span
-                                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${badgeClass}`}
-                              >
-                                <Icon className="w-4 h-4" />
-                              </span>
-                            )}
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-xs font-bold leading-tight">{titulo}</span>
-                              <span className="block text-[11px] text-slate-500 truncate">
-                                {subtitulo}
-                              </span>
+                        {/* Cambiar de cuenta (solo modo demo) */}
+                        <div role="group" aria-label="Cambiar de cuenta demo" className="space-y-1">
+                          <div className="flex items-center justify-between px-3 pt-0.5 pb-1">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                              Cambiar cuenta
+                            </p>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md">
+                              Demo
                             </span>
-                            {activa && (
-                              <Check aria-hidden="true" className="w-4 h-4 text-agro-700 shrink-0" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+                          </div>
+                          {cuentasDemo.map(({ rol, titulo, subtitulo, fotoUrl, icon: Icon, badgeClass }) => {
+                            const activa = userData.rol === rol && (userData.uid === 'demo-agricultor' || userData.uid === 'demo-comprador');
+                            return (
+                              <button
+                                key={rol}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={activa}
+                                onClick={() => handleCambiarCuenta(rol)}
+                                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-600/40 ${
+                                  activa
+                                    ? 'bg-agro-50 text-agro-950'
+                                    : 'text-slate-700 hover:bg-tierra-50'
+                                }`}
+                              >
+                                {fotoUrl ? (
+                                  <img
+                                    src={fotoUrl}
+                                    alt={titulo}
+                                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-tierra-200"
+                                  />
+                                ) : (
+                                  <span
+                                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${badgeClass}`}
+                                  >
+                                    <Icon className="w-4 h-4" />
+                                  </span>
+                                )}
+                                <span className="min-w-0 flex-1">
+                                  <span className="block text-xs font-bold leading-tight">{titulo}</span>
+                                  <span className="block text-[11px] text-slate-500 truncate">
+                                    {subtitulo}
+                                  </span>
+                                </span>
+                                {activa && (
+                                  <Check aria-hidden="true" className="w-4 h-4 text-agro-700 shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
 
                     <hr aria-hidden="true" className="my-2 border-tierra-200" />
 
