@@ -17,7 +17,7 @@ const ResenasProductores = lazy(() => import('./pages/ResenasProductores'));
 
 function PantallaCarga({ texto = 'Cargando AgroConecta RD…', subtexto = 'Preparando tu sesión comercial' }) {
   return (
-    <div className="min-h-[60vh] flex flex-col items-center justify-center bg-tierra-50 text-slate-800 px-4">
+    <div className="min-h-[60vh] flex flex-col items-center justify-center bg-transparent text-slate-800 px-4">
       <div className="w-12 h-12 rounded-2xl bg-agro-900 text-agro-300 flex items-center justify-center shadow-card animate-pulse">
         <Sprout className="w-6 h-6" />
       </div>
@@ -50,7 +50,7 @@ function LayoutShell() {
   const autenticadoCompleto = Boolean(user && userData && !perfilIncompleto);
 
   return (
-    <div className="min-h-screen flex flex-col bg-tierra-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-transparent text-slate-900">
       {autenticadoCompleto && <Navbar />}
       {authError && (
         <div
