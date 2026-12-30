@@ -1,0 +1,101 @@
+perfil {
+    position: absolute;
+    top: 15px;
+    right:20px; 
+}
+
+#btnperfil {
+    padding: 10px 15px;
+    border: none;
+    border-radius: 8px;
+    background: #2563eb;
+    color: white;
+    cursor: pointer;
+}
+
+.menu {
+    display: none;
+    position: absolute;
+    right: 0px;
+    top: 45px;
+    width: 230px;
+    padding: 15px;
+    background: #f9f9f9;
+    border-radius: 10px;
+    box-shadow: 0px 4px 15px #0003;
+    z-index: 1000;
+}
+
+<!--Estetica del menu de perfil--> 
+.modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    justify-content: center;
+    align-items: center;
+    z-index: 2000; 
+}
+
+.contenido-modal {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    width: 350px;
+    max-width: calc (100% - 32px);
+    max-height:85vh;
+    overflow-y: auto; 
+}
+
+.contenido-modal input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px;
+    margin: 8px 0 15 px;
+}
+
+.contenido-modal img {
+    display: block;
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin: 0 auto 15px;
+}
+
+.contenido-modal button {
+    padding: 10px;
+    border: 1px solid #ccc;
+    cursor: pointer;
+}
+
+body {
+    background-image: url("a_clean_modern_vector_photorealistic_food_themed.png");
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+    min-height: 100vh;
+}
+
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image: url("a_clean_modern_vector_photorealistic_food_themed.png");
+    background-size: cover;
+    background-position: center;
+    animation: flotar 8s ease-in-out infinite alternate;
+    z-index: -1;
+    pointer-events: none;
+}
+
+@keyframes flotar {
+    from {
+        transform: translateY(0px);
+    }
+    to {
+        transform: translateY(-12px);
+    }
+}

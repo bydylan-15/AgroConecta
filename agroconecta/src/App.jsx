@@ -16,7 +16,7 @@ function RutaPrivada({ children }) {
 function LayoutShell() {
   const { user } = useAuth();
   return (
-    <div className="min-h-screen flex flex-col bg-tierra-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-transparent text-slate-900">
       {user && <Navbar />}
       <main className="flex-1">
         <Routes>

@@ -27,7 +27,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-tierra-50">
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-transparent">
       {/* Left Brand Showcase */}
       <div className="lg:col-span-6 bg-agro-950 text-white p-8 sm:p-12 lg:p-14 flex flex-col justify-between relative overflow-hidden">
         <div

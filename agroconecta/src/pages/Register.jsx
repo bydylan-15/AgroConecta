@@ -30,7 +30,7 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-tierra-50 px-4 py-10">
+    <div className="min-h-screen flex items-center justify-center bg-transparent px-4 py-10">
       <div className="bg-white p-7 sm:p-9 rounded-2xl shadow-card max-w-md w-full border border-tierra-200">
         <div className="flex items-center gap-2.5 mb-6">
           <div className="w-10 h-10 rounded-xl bg-agro-900 flex items-center justify-center text-agro-300">

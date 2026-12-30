@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { resetearProductosDemo } from '../../services/productosService';
 import { resetearComercioDemo } from '../../services/comercioService';
 import { isFirebaseConfigured } from '../../services/firebase';
+import ProfileMenu from './ProfileMenu';
 import {
   Sprout,
   LogOut,
@@ -15,6 +16,7 @@ import {
   RotateCcw,
   Menu,
   X,
+  UserRound,
 } from 'lucide-react';
 
 const NAV_ITEMS = [
@@ -44,6 +46,11 @@ export default function Navbar() {
     resetearProductosDemo();
     resetearComercioDemo();
     window.location.reload();
+  };
+
+  const abrirPerfilMovil = () => {
+    setMenuAbierto(false);
+    window.dispatchEvent(new CustomEvent('agro:abrir-perfil'));
   };
 
   return (
@@ -95,7 +102,7 @@ export default function Navbar() {
               type="button"
               onClick={alternarRolDemo}
               title="Alternar rol en vivo entre Agricultor y Comprador"
-              className={`flex items-center gap-1.5 text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
+              className={`hidden sm:flex items-center gap-1.5 text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
                 userData.rol === 'agricultor'
                   ? 'bg-agro-600 hover:bg-agro-500 border-agro-400/50 text-white'
                   : 'bg-amber-600 hover:bg-amber-500 border-amber-400/50 text-white'
@@ -104,10 +111,6 @@ export default function Navbar() {
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
               <span className="capitalize">{userData.rol}</span>
             </button>
-
-            <span className="hidden xl:inline text-xs font-medium text-agro-100/90 max-w-[160px] truncate">
-              {userData.nombre}
-            </span>
 
             {!isFirebaseConfigured && (
               <button
@@ -121,14 +124,7 @@ export default function Navbar() {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Cerrar sesión"
-              className="hidden sm:inline-flex p-2 rounded-lg text-rose-300 hover:text-white hover:bg-rose-500/20 border border-transparent hover:border-rose-400/30 transition-colors cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <ProfileMenu />
 
             <button
               type="button"
@@ -164,6 +160,14 @@ export default function Navbar() {
               {label}
             </NavLink>
           ))}
+          <button
+            type="button"
+            onClick={abrirPerfilMovil}
+            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium text-agro-100 hover:bg-agro-900 cursor-pointer"
+          >
+            <UserRound className="w-4 h-4" />
+            Editar mi perfil
+          </button>
           {!isFirebaseConfigured && (
             <button
               type="button"

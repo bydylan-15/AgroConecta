@@ -10,8 +10,41 @@
 
   body {
     background-color: #f7f6f2;
+    min-height: 100vh;
     color: #0f172a;
     overflow-x: hidden;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: -16px;
+    left: 0;
+    background-image: url("./assets/a_clean_modern_vector_photorealistic_food_themed.png");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    animation: flotar 8s ease-in-out infinite alternate;
+    will-change: transform;
+    z-index: -1;
+    pointer-events: none;
+  }
+}
+
+@keyframes flotar {
+  from {
+    transform: translateY(0px);
+  }
+  to {
+    transform: translateY(-12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
   }
 }
 
