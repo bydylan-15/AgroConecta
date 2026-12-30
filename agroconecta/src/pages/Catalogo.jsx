@@ -277,13 +277,13 @@ export default function Catalogo() {
       )}
 
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-end gap-4">
+      <div className="bg-white/90 backdrop-blur-md border border-tierra-200/80 rounded-2xl p-5 sm:p-6 shadow-card flex flex-wrap justify-between items-end gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-agro-700 mb-1">Marketplace Agrícola RD</p>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Catálogo de Cosechas Disponibles
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Oferta directa de productores dominicanos con precios transparentes en RD$ y fecha límite declarada.
           </p>
         </div>

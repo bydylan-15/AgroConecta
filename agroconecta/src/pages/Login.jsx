@@ -7,8 +7,6 @@ import {
   ShieldCheck,
   BarChart3,
   ArrowRight,
-  Store,
-  Tractor,
   Eye,
   EyeOff,
   KeyRound,
@@ -44,7 +42,7 @@ export default function Login() {
   const resetCorreoId = useId();
   const resetPassId = useId();
 
-  const { login, loginConGoogle, recuperarContrasena, entrarModoDemo, isFirebaseConfigured } = useAuth();
+  const { login, loginConGoogle, recuperarContrasena, isFirebaseConfigured } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -81,11 +79,6 @@ export default function Login() {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const accesoRapido = (rol) => {
-    entrarModoDemo(rol);
-    navigate('/catalogo');
   };
 
   const abrirReset = () => {
@@ -194,51 +187,11 @@ export default function Login() {
       <div className="lg:col-span-6 flex items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md bg-white rounded-2xl shadow-card border border-tierra-200 p-7 sm:p-8">
           <div className="mb-6">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Iniciar sesión</h2>
-              {!isFirebaseConfigured && (
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                  Modo Demo
-                </span>
-              )}
-            </div>
+            <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Iniciar sesión</h2>
             <p className="text-sm text-slate-500 mt-1">
-              {isFirebaseConfigured
-                ? 'Accede con tu cuenta registrada en AgroConecta RD'
-                : 'Accede con tu cuenta o prueba la demostración en vivo'}
+              Accede con tu cuenta registrada en AgroConecta RD
             </p>
           </div>
-
-          {/* 1-Click Demo Box: ONLY when Firebase is not configured */}
-          {!isFirebaseConfigured && (
-            <div className="rounded-xl bg-agro-50/90 border border-agro-200 p-4 mb-6">
-              <p className="text-[11px] font-bold text-agro-900 uppercase tracking-wider mb-2.5">
-                Acceso rápido para demostración
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => accesoRapido('agricultor')}
-                  className="flex items-center justify-center gap-2 bg-agro-700 hover:bg-agro-800 text-white text-xs font-bold py-2.5 px-3.5 rounded-xl transition-colors shadow-xs cursor-pointer"
-                >
-                  <Tractor className="w-4 h-4" />
-                  Entrar como Agricultor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => accesoRapido('comprador')}
-                  className="flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-2.5 px-3.5 rounded-xl transition-colors shadow-xs cursor-pointer"
-                >
-                  <Store className="w-4 h-4" />
-                  Entrar como Comprador
-                </button>
-              </div>
-              <p className="text-[11px] text-agro-800/85 mt-2 leading-relaxed">
-                O inicia con correo: <code>productor@agro.do</code> / <code>comprador@agro.do</code> · clave{' '}
-                <code>demo1234</code>.
-              </p>
-            </div>
-          )}
 
           {error && (
             <div
@@ -266,7 +219,7 @@ export default function Login() {
                 value={correo}
                 onChange={(e) => setCorreo(e.target.value)}
                 className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
-                placeholder="productor@agro.do"
+                placeholder="tu@correo.com"
               />
             </div>
 

@@ -18,11 +18,13 @@ const ResenasProductores = lazy(() => import('./pages/ResenasProductores'));
 function PantallaCarga({ texto = 'Cargando AgroConecta RD…', subtexto = 'Preparando tu sesión comercial' }) {
   return (
     <div className="min-h-[60vh] flex flex-col items-center justify-center bg-transparent text-slate-800 px-4">
-      <div className="w-12 h-12 rounded-2xl bg-agro-900 text-agro-300 flex items-center justify-center shadow-card animate-pulse">
-        <Sprout className="w-6 h-6" />
+      <div className="bg-white/90 backdrop-blur-md border border-tierra-200/80 rounded-2xl px-8 py-6 shadow-card flex flex-col items-center">
+        <div className="w-12 h-12 rounded-2xl bg-agro-900 text-agro-300 flex items-center justify-center shadow-card animate-pulse">
+          <Sprout className="w-6 h-6" />
+        </div>
+        <p className="mt-3 text-sm font-bold text-agro-950">{texto}</p>
+        <p className="text-xs text-slate-600 mt-0.5">{subtexto}</p>
       </div>
-      <p className="mt-3 text-sm font-bold text-agro-950">{texto}</p>
-      <p className="text-xs text-slate-500 mt-0.5">{subtexto}</p>
     </div>
   );
 }
@@ -132,8 +134,8 @@ function LayoutShell() {
         </Suspense>
       </main>
       {autenticadoCompleto && (
-        <footer className="border-t border-tierra-200 bg-white/70 mt-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <footer className="border-t border-tierra-200 bg-white/90 backdrop-blur-md mt-12">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
             <span className="font-semibold text-agro-900">AgroConecta RD · Del campo al mercado, sin barreras.</span>
             <span>Prototipo PWA — Crea RD Hackathon Agrotecnológico 2.0</span>
           </div>

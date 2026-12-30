@@ -275,7 +275,7 @@ export default function ResenasProductores() {
       )}
 
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="bg-white/90 backdrop-blur-md border border-tierra-200/80 rounded-2xl p-5 sm:p-6 shadow-card flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-amber-700 mb-1">
             Confianza y Reputación Agrícola
@@ -283,7 +283,7 @@ export default function ResenasProductores() {
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Reseñas y Productores Verificados
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Consulta la calidad, frescura y puntualidad real de cada productor antes de adjudicar tus compras.
           </p>
         </div>
@@ -500,7 +500,9 @@ export default function ResenasProductores() {
 
       {/* Producer Reputation Cards */}
       <section className="space-y-3">
-        <h2 className="text-lg font-extrabold text-slate-900">Ranking de Productores Mejor Valorados</h2>
+        <div className="inline-flex bg-white/90 backdrop-blur-md border border-tierra-200/80 rounded-xl px-4 py-2 shadow-xs">
+          <h2 className="text-lg font-extrabold text-slate-900">Ranking de Productores Mejor Valorados</h2>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {productoresResumen.map((prod) => (
             <article
@@ -590,7 +592,7 @@ export default function ResenasProductores() {
 
       {/* Reviews Feed */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white/90 backdrop-blur-md border border-tierra-200/80 rounded-2xl px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-extrabold text-slate-900">
             Reseñas recientes de compradores ({resenasFiltradas.length})
           </h2>

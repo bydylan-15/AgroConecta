@@ -231,13 +231,13 @@ export default function MisPedidos() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="bg-white/90 backdrop-blur-md border border-tierra-200/80 rounded-2xl p-5 sm:p-6 shadow-card flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-agro-700 mb-1">Registro Comercial Privado</p>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             Mis Pedidos y Seguimiento
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-600 mt-1">
             Operaciones vinculadas a tu cuenta ({userData?.nombre}) con trazabilidad de entrega y contacto directo.
           </p>
         </div>

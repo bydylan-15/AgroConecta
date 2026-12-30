@@ -198,12 +198,12 @@ export default function Dashboard() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
-      <div>
+      <div className="bg-white/90 backdrop-blur-md border border-tierra-200/80 rounded-2xl p-5 sm:p-6 shadow-card">
         <p className="text-xs font-bold uppercase tracking-wider text-agro-700 mb-1">Inteligencia Comercial</p>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
           Panel de Análisis, Alertas y Monitoreo
         </h1>
-        <p className="text-sm text-slate-500 mt-1">
+        <p className="text-sm text-slate-600 mt-1">
           Indicadores internos registrados en AgroConecta RD y simulación postcosecha para demostración.
         </p>
       </div>
