@@ -233,7 +233,7 @@ export default function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-50 bg-agro-950/95 backdrop-blur-md text-white border-b border-agro-800/80 shadow-sm">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-4">
           <Link to="/catalogo" className="flex items-center gap-2 shrink-0 group min-w-0">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-agro-700/80 border border-agro-500/40 flex items-center justify-center group-hover:bg-agro-600 transition-colors shrink-0">
               <Sprout className="w-4 h-4 sm:w-5 sm:h-5 text-agro-300" />
@@ -275,7 +275,7 @@ export default function Navbar() {
 
           {/* Right Actions: Notifications Bell + Profile Switcher + Mobile Menu */}
           {userData && (
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               {/* Notification Bell */}
               <div ref={notifsRef} className="relative">
                 <button
@@ -287,7 +287,7 @@ export default function Navbar() {
                     setMenuAbierto(false);
                     setNotifsAbierto((v) => !v);
                   }}
-                  className={`relative p-2 rounded-xl border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-400 ${
+                  className={`relative w-9 h-9 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center rounded-xl border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-400 ${
                     notifsAbierto
                       ? 'bg-agro-800 border-agro-400/60 text-white'
                       : 'bg-agro-900/80 hover:bg-agro-800/90 border-agro-700/80 text-agro-100'
@@ -377,6 +377,7 @@ export default function Navbar() {
                   ref={triggerRef}
                   id={triggerId}
                   type="button"
+                  aria-label={`Perfil: ${userData.nombre} (${userData.rol})`}
                   aria-haspopup="menu"
                   aria-expanded={perfilAbierto}
                   aria-controls={menuPerfilId}
@@ -386,7 +387,7 @@ export default function Navbar() {
                     setPerfilAbierto((v) => !v);
                   }}
                   onKeyDown={handleTriggerKeyDown}
-                  className={`flex items-center gap-2 pl-2 pr-2.5 sm:pr-3 py-1.5 rounded-xl border text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-400 ${
+                  className={`flex items-center gap-1 sm:gap-2 h-9 sm:h-auto pl-1 pr-1.5 sm:pl-2 sm:pr-3 sm:py-1.5 rounded-xl border text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-400 ${
                     perfilAbierto
                       ? 'bg-agro-800 border-agro-400/60 shadow-sm'
                       : 'bg-agro-900/80 hover:bg-agro-800/90 border-agro-700/80'
@@ -413,7 +414,6 @@ export default function Navbar() {
                       {userData.rol}
                     </span>
                   </span>
-                  <span className="sm:hidden text-xs font-bold capitalize text-white">{userData.rol}</span>
                   <ChevronDown
                     aria-hidden="true"
                     className={`w-3.5 h-3.5 text-agro-200 transition-transform duration-150 shrink-0 ${
@@ -549,13 +549,18 @@ export default function Navbar() {
                 type="button"
                 onClick={() => {
                   setPerfilAbierto(false);
+                  setNotifsAbierto(false);
                   setMenuAbierto((v) => !v);
                 }}
                 aria-label="Abrir menú de navegación"
                 aria-expanded={menuAbierto}
-                className="lg:hidden p-2 rounded-lg text-agro-100 hover:bg-agro-800 cursor-pointer"
+                className={`lg:hidden w-9 h-9 flex items-center justify-center rounded-xl border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-400 ${
+                  menuAbierto
+                    ? 'bg-agro-800 border-agro-400/60 text-white'
+                    : 'bg-agro-900/80 hover:bg-agro-800/90 border-agro-700/80 text-agro-100'
+                }`}
               >
-                {menuAbierto ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                {menuAbierto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
               </button>
             </div>
           )}
