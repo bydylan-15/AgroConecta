@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AuthContext } from './useAuth';
 import { auth, db, storage, googleProvider, isFirebaseConfigured } from '../services/firebase';
 import {
   createUserWithEmailAndPassword,
@@ -24,9 +25,6 @@ import {
   validarTelefonoEstrictoRD,
 } from '../utils/validators';
 import { traducirErrorAuth } from '../utils/authErrors';
-
-const AuthContext = createContext();
-export const useAuth = () => useContext(AuthContext);
 
 const DEMO_USER_KEY = 'agro_demo_user';
 const DEMO_PROFILES_KEY = 'agro_demo_perfiles_v1';

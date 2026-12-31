@@ -201,6 +201,12 @@ export async function cancelarSolicitud(solicitudId, compradorUid) {
   }
 
   await updateDoc(doc(db, 'solicitudes', solicitudId), { estado: 'cancelada' });
+  const ofertasPendientes = await obtenerOfertasPorSolicitud(solicitudId);
+  await Promise.all(
+    ofertasPendientes
+      .filter((o) => o.estado === 'pendiente')
+      .map((o) => updateDoc(doc(db, 'ofertas', o.id), { estado: 'no_seleccionada' }).catch(() => {}))
+  );
 }
 
 export async function obtenerSolicitudes() {
@@ -353,6 +359,16 @@ export async function obtenerOfertasPorSolicitud(solicitudId) {
     return safeJsonParse(localStorage.getItem(OF_KEY), []).filter((o) => o.solicitudId === solicitudId);
   }
   const q = query(collection(db, 'ofertas'), where('solicitudId', '==', solicitudId));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+export async function obtenerOfertasPendientes() {
+  if (!isFirebaseConfigured) {
+    initDemoComercio();
+    return safeJsonParse(localStorage.getItem(OF_KEY), []).filter((o) => o.estado === 'pendiente');
+  }
+  const q = query(collection(db, 'ofertas'), where('estado', '==', 'pendiente'));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }

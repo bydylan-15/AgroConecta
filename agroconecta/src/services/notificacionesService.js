@@ -1,5 +1,5 @@
 import { obtenerProductos } from './productosService';
-import { obtenerPedidos, obtenerSolicitudes, obtenerOfertasPorSolicitud } from './comercioService';
+import { obtenerPedidos, obtenerSolicitudes, obtenerOfertasPendientes } from './comercioService';
 import { obtenerResenas } from './resenasService';
 import { calcularDiasRestantes, formatDOP } from '../utils/formatters';
 import { ESTADOS_PEDIDO, safeJsonParse } from '../utils/constants';
@@ -44,20 +44,26 @@ export async function obtenerNotificacionesUsuario(userData) {
   const leidas = obtenerLeidasUsuario(uid);
   const items = [];
 
-  const [productos, solicitudes, pedidos, resenas] = await Promise.all([
+  const [productos, solicitudes, pedidos, resenas, ofertasPendientes] = await Promise.all([
     obtenerProductos().catch(() => []),
     obtenerSolicitudes().catch(() => []),
     obtenerPedidos({ uid, rol }).catch(() => []),
     obtenerResenas().catch(() => []),
+    obtenerOfertasPendientes().catch(() => []),
   ]);
 
+  const ofertasPorSolicitudId = new Map();
+  ofertasPendientes.forEach((o) => {
+    const arr = ofertasPorSolicitudId.get(o.solicitudId) || [];
+    arr.push(o);
+    ofertasPorSolicitudId.set(o.solicitudId, arr);
+  });
+
   const solicitudesAbiertas = solicitudes.filter((s) => s.estado === 'abierta');
-  const ofertasPorSol = await Promise.all(
-    solicitudesAbiertas.map(async (s) => ({
-      solicitud: s,
-      ofertas: await obtenerOfertasPorSolicitud(s.id).catch(() => []),
-    }))
-  );
+  const ofertasPorSol = solicitudesAbiertas.map((s) => ({
+    solicitud: s,
+    ofertas: ofertasPorSolicitudId.get(s.id) || [],
+  }));
 
   if (rol === 'agricultor') {
     // 1. Contraofertas pendientes recibidas

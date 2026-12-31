@@ -20,10 +20,12 @@ service firebase.storage {
         && isValidImage(2);
     }
 
-    // Fotos de lotes de productos: usuarios autenticados, solo imágenes (máx. 5 MB)
+    // Fotos de lotes de productos: solo el propietario autenticado con prefijo de su UID (máx. 5 MB)
     match /productos/{fileName} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && isValidImage(5);
+      allow write: if isSignedIn()
+        && fileName.matches('^' + request.auth.uid + '_.*')
+        && isValidImage(5);
     }
 
     // Bloqueo por defecto para cualquier otra ruta

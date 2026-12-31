@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { formatDOP } from '../../utils/formatters';
 import { buildWhatsAppUrl } from '../../utils/constants';
 import Badge from './Badge';

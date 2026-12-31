@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import PerfilModal from './PerfilModal';
 import {
   marcarNotificacionLeida,
@@ -19,7 +19,6 @@ import {
   ChevronDown,
   Tractor,
   Store,
-  Check,
   UserCog,
   Star,
   Bell,
@@ -35,7 +34,7 @@ const BASE_NAV_ITEMS = [
 ];
 
 export default function Navbar() {
-  const { user, userData, perfilesDemo, isFirebaseConfigured, logout, entrarModoDemo } = useAuth();
+  const { user, userData, logout } = useAuth();
   const navItems = [
     ...BASE_NAV_ITEMS,
     userData?.rol === 'comprador'
@@ -191,40 +190,11 @@ export default function Navbar() {
     navigate('/login');
   };
 
-  const handleCambiarCuenta = (rol) => {
-    entrarModoDemo(rol);
-    setPerfilAbierto(false);
-    setMenuAbierto(false);
-  };
-
   const handleAbrirModalPerfil = () => {
     setPerfilAbierto(false);
     setMenuAbierto(false);
     setModalPerfilAbierto(true);
   };
-
-  const cuentasDemo = [
-    {
-      rol: 'agricultor',
-      titulo: 'Agricultor',
-      subtitulo: `${perfilesDemo?.agricultor?.nombre || 'Finquita Valle Verde'} · ${
-        perfilesDemo?.agricultor?.correo || 'productor@agro.do'
-      }`,
-      fotoUrl: perfilesDemo?.agricultor?.fotoUrl || '',
-      icon: Tractor,
-      badgeClass: 'bg-agro-100 text-agro-800',
-    },
-    {
-      rol: 'comprador',
-      titulo: 'Comprador',
-      subtitulo: `${perfilesDemo?.comprador?.nombre || 'Restaurante El Conuco'} · ${
-        perfilesDemo?.comprador?.correo || 'comprador@agro.do'
-      }`,
-      fotoUrl: perfilesDemo?.comprador?.fotoUrl || '',
-      icon: Store,
-      badgeClass: 'bg-amber-100 text-amber-800',
-    },
-  ];
 
   const esAgricultor = userData?.rol === 'agricultor';
   const RolIcon = esAgricultor ? Tractor : Store;
@@ -470,64 +440,6 @@ export default function Navbar() {
                       <UserCog className="w-4 h-4 text-agro-700 shrink-0" />
                       Mi perfil y editar cuenta
                     </button>
-
-                    {!isFirebaseConfigured && (
-                      <>
-                        <hr aria-hidden="true" className="my-2 border-tierra-200" />
-
-                        {/* Cambiar de cuenta (solo modo demo) */}
-                        <div role="group" aria-label="Cambiar de cuenta demo" className="space-y-1">
-                          <div className="flex items-center justify-between px-3 pt-0.5 pb-1">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                              Cambiar cuenta
-                            </p>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md">
-                              Demo
-                            </span>
-                          </div>
-                          {cuentasDemo.map(({ rol, titulo, subtitulo, fotoUrl, icon: Icon, badgeClass }) => {
-                            const activa = userData.rol === rol && (userData.uid === 'demo-agricultor' || userData.uid === 'demo-comprador');
-                            return (
-                              <button
-                                key={rol}
-                                type="button"
-                                role="menuitemradio"
-                                aria-checked={activa}
-                                onClick={() => handleCambiarCuenta(rol)}
-                                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agro-600/40 ${
-                                  activa
-                                    ? 'bg-agro-50 text-agro-950'
-                                    : 'text-slate-700 hover:bg-tierra-50'
-                                }`}
-                              >
-                                {fotoUrl ? (
-                                  <img
-                                    src={fotoUrl}
-                                    alt={titulo}
-                                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-tierra-200"
-                                  />
-                                ) : (
-                                  <span
-                                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${badgeClass}`}
-                                  >
-                                    <Icon className="w-4 h-4" />
-                                  </span>
-                                )}
-                                <span className="min-w-0 flex-1">
-                                  <span className="block text-xs font-bold leading-tight">{titulo}</span>
-                                  <span className="block text-[11px] text-slate-500 truncate">
-                                    {subtitulo}
-                                  </span>
-                                </span>
-                                {activa && (
-                                  <Check aria-hidden="true" className="w-4 h-4 text-agro-700 shrink-0" />
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
 
                     <hr aria-hidden="true" className="my-2 border-tierra-200" />
 

@@ -23,13 +23,17 @@ rules_version = '2';
 // 2. Collection: productos/{productoId}
 //    Document ID: Auto-generated ID
 //    Access: Readable by any authenticated user; created/deleted by owning
-//            agricultor; updated by owning agricultor or (stock only) by
+//            agricultor; updated by owning agricultor (including optional
+//            rescue discount fields) or (stock `cantidad` only) by
 //            authenticated comprador during client-side transaction.
 //    Fields:
 //      - nombre: string (required, 1..120 chars)
 //      - categoria: string (required, 1..60 chars)
 //      - descripcion: string (optional, 0..1000 chars)
 //      - precio: number (required, > 0 and <= 1000000000)
+//      - precioOriginal: number | null (optional, null or > 0 and <= 1000000000)
+//      - rescateActivo: bool (optional)
+//      - descuentoPorcentaje: number (optional, 0..40)
 //      - unidad: string (required, 1..30 chars)
 //      - cantidad: number (required, >= 0 and <= 1000000000)
 //      - agricultorId: string (required, immutable, 1..128 chars, == creator UID)
@@ -59,9 +63,12 @@ rules_version = '2';
 // 4. Collection: ofertas/{ofertaId}
 //    Document ID: Auto-generated ID
 //    Access: Readable by any authenticated user; created/deleted (while
-//            pendiente) by owning agricultor; estado updated by owning
-//            agricultor (-> 'retirada') or solicitud owner (-> 'aceptada' |
-//            'no_seleccionada').
+//            pendiente) by owning agricultor; updated (while pendiente) via
+//            scoped transitions: owning agricultor may withdraw (-> 'retirada')
+//            or accept/reject a pending contraoferta (updating precioOfrecido
+//            to contraoferta.precioPropuesto on accept); solicitud owner may
+//            propose a pending contraoferta or adjudicate estado
+//            (-> 'aceptada' | 'no_seleccionada').
 //    Fields:
 //      - solicitudId: string (required, immutable, 1..128 chars)
 //      - agricultorId: string (required, immutable, 1..128 chars, == creator UID)
@@ -75,6 +82,9 @@ rules_version = '2';
 //      - ubicacion: string (required, 1..80 chars)
 //      - fechaLimite: string (required, 1..20 chars)
 //      - estado: string (required, enum: 'pendiente' | 'aceptada' | 'no_seleccionada' | 'retirada')
+//      - contraoferta: map (optional, exact keys: precioPropuesto [number > 0 and <= 1000000000],
+//                           mensaje [string 0..220], estado ['pendiente' | 'aceptada' | 'rechazada'],
+//                           compradorUid [string 0..128, no slashes], fecha [string 1..20])
 //      - creadoEn: timestamp (optional, immutable)
 //
 // 5. Collection: pedidos/{pedidoId}
@@ -259,6 +269,46 @@ service cloud.firestore {
       );
     }
 
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidOptionalPrecioOriginal(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        isPositiveNumber(data[field]);
+    }
+
+    function isValidOptionalDescuento(data, field) {
+      return !(field in data) ||
+        (data[field] is number && data[field] >= 0 && data[field] <= 40);
+    }
+
+    function isValidOptionalContraoferta(data, field) {
+      return !(field in data) || (
+        data[field] is map &&
+        data[field].keys().hasOnly([
+          'precioPropuesto', 'mensaje', 'estado', 'compradorUid', 'fecha'
+        ]) &&
+        data[field].keys().hasAll([
+          'precioPropuesto', 'mensaje', 'estado', 'compradorUid', 'fecha'
+        ]) &&
+        isPositiveNumber(data[field].precioPropuesto) &&
+        isStringInRange(data[field].mensaje, 0, 220) &&
+        data[field].estado in ['pendiente', 'aceptada', 'rechazada'] &&
+        isStringInRange(data[field].compradorUid, 0, 128) &&
+        !data[field].compradorUid.matches('.*/.*') &&
+        isStringInRange(data[field].fecha, 1, 20)
+      );
+    }
+
+    function isContraofertaImmutableUnchanged() {
+      return request.resource.data.contraoferta.precioPropuesto == resource.data.contraoferta.precioPropuesto &&
+        request.resource.data.contraoferta.mensaje == resource.data.contraoferta.mensaje &&
+        request.resource.data.contraoferta.compradorUid == resource.data.contraoferta.compradorUid &&
+        request.resource.data.contraoferta.fecha == resource.data.contraoferta.fecha;
+    }
+
     // ===============================================================
     // Domain Validators (Called in BOTH create and update rules)
     // ===============================================================
@@ -284,9 +334,11 @@ service cloud.firestore {
 
     function isValidProducto(data) {
       let allowed = [
-        'nombre', 'categoria', 'descripcion', 'precio', 'unidad',
-        'cantidad', 'agricultorId', 'agricultorNombre', 'agricultorTelefono',
-        'ubicacion', 'fechaLimite', 'imagenUrl', 'creadoEn'
+        'nombre', 'categoria', 'descripcion', 'precio',
+        'precioOriginal', 'rescateActivo', 'descuentoPorcentaje',
+        'unidad', 'cantidad', 'agricultorId', 'agricultorNombre',
+        'agricultorTelefono', 'ubicacion', 'fechaLimite', 'imagenUrl',
+        'creadoEn'
       ];
       let required = [
         'nombre', 'categoria', 'precio', 'unidad', 'cantidad',
@@ -299,6 +351,9 @@ service cloud.firestore {
         isStringInRange(data.categoria, 1, 60) &&
         isValidOptionalString(data, 'descripcion', 0, 1000) &&
         isPositiveNumber(data.precio) &&
+        isValidOptionalPrecioOriginal(data, 'precioOriginal') &&
+        isValidOptionalBool(data, 'rescateActivo') &&
+        isValidOptionalDescuento(data, 'descuentoPorcentaje') &&
         isStringInRange(data.unidad, 1, 30) &&
         isNonNegativeNumber(data.cantidad) &&
         isValidDocId(data.agricultorId) &&
@@ -339,7 +394,8 @@ service cloud.firestore {
       let allowed = [
         'solicitudId', 'agricultorId', 'agricultorNombre', 'agricultorTelefono',
         'productoId', 'productoNombre', 'unidad', 'cantidadOfrecida',
-        'precioOfrecido', 'ubicacion', 'fechaLimite', 'estado', 'creadoEn'
+        'precioOfrecido', 'ubicacion', 'fechaLimite', 'estado',
+        'contraoferta', 'creadoEn'
       ];
       let required = [
         'solicitudId', 'agricultorId', 'agricultorNombre', 'productoId',
@@ -361,6 +417,7 @@ service cloud.firestore {
         isStringInRange(data.ubicacion, 1, 80) &&
         isStringInRange(data.fechaLimite, 1, 20) &&
         data.estado in ['pendiente', 'aceptada', 'no_seleccionada', 'retirada'] &&
+        isValidOptionalContraoferta(data, 'contraoferta') &&
         isValidOptionalTimestamp(data, 'creadoEn');
     }
 
@@ -524,6 +581,7 @@ service cloud.firestore {
       allow create: if isAgricultor() &&
         request.resource.data.agricultorId == request.auth.uid &&
         request.resource.data.estado == 'pendiente' &&
+        !('contraoferta' in request.resource.data) &&
         isValidOferta(request.resource.data) &&
         isValidRecentTimestamp(request.resource.data, 'creadoEn') &&
         exists(/databases/$(database)/documents/solicitudes/$(request.resource.data.solicitudId)) &&
@@ -532,14 +590,49 @@ service cloud.firestore {
         get(/databases/$(database)/documents/productos/$(request.resource.data.productoId)).data.agricultorId == request.auth.uid;
 
       allow update: if isValidOferta(request.resource.data) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) &&
         resource.data.estado == 'pendiente' && (
+          // a) Owning farmer withdraws offer
           (
             isOwner(resource.data.agricultorId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) &&
             request.resource.data.estado == 'retirada'
-          ) || (
+          ) ||
+          // b) Owning farmer rejects a pending counteroffer
+          (
+            isOwner(resource.data.agricultorId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contraoferta']) &&
+            'contraoferta' in resource.data &&
+            resource.data.contraoferta is map &&
+            resource.data.contraoferta.estado == 'pendiente' &&
+            'contraoferta' in request.resource.data &&
+            request.resource.data.contraoferta.estado == 'rechazada' &&
+            isContraofertaImmutableUnchanged()
+          ) ||
+          // c) Owning farmer accepts a pending counteroffer and updates precioOfrecido
+          (
+            isOwner(resource.data.agricultorId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contraoferta', 'precioOfrecido']) &&
+            'contraoferta' in resource.data &&
+            resource.data.contraoferta is map &&
+            resource.data.contraoferta.estado == 'pendiente' &&
+            'contraoferta' in request.resource.data &&
+            request.resource.data.contraoferta.estado == 'aceptada' &&
+            request.resource.data.precioOfrecido == resource.data.contraoferta.precioPropuesto &&
+            isContraofertaImmutableUnchanged()
+          ) ||
+          // d) Solicitud owner adjudicates / closes offer
+          (
             isSolicitudOwner(resource.data.solicitudId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) &&
             request.resource.data.estado in ['aceptada', 'no_seleccionada']
+          ) ||
+          // e) Solicitud owner proposes a pending counteroffer
+          (
+            isSolicitudOwner(resource.data.solicitudId) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contraoferta']) &&
+            'contraoferta' in request.resource.data &&
+            request.resource.data.contraoferta.estado == 'pendiente' &&
+            request.resource.data.contraoferta.compradorUid == request.auth.uid
           )
         );
 

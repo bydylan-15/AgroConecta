@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import {
   obtenerPedidos,
   actualizarEstadoPedido,
@@ -49,8 +49,11 @@ function esClickFuera(e, dialog) {
 }
 
 function escaparCSV(valor) {
-  const str = String(valor ?? '').replace(/"/g, '""');
-  return `"${str}"`;
+  let str = String(valor ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 export default function MisPedidos() {

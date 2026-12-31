@@ -1,10 +1,19 @@
-import { db, storage, isFirebaseConfigured } from './firebase';
+import { auth, db, storage, isFirebaseConfigured } from './firebase';
 import { collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { safeJsonParse } from '../utils/constants';
 
 const DEMO_KEY = 'agro_demo_productos_v2';
 const fechaEnDias = (dias) => new Date(Date.now() + dias * 86400000).toISOString().split('T')[0];
+
+const DIAS_SEMILLA_POR_ID = {
+  'prod-1': 2,
+  'prod-99': 6,
+  'prod-2': 5,
+  'prod-3': 1,
+  'prod-4': 7,
+  'prod-5': 3,
+};
 
 export const FALLBACK_IMAGEN_SVG =
   'data:image/svg+xml;utf8,' +
@@ -124,18 +133,42 @@ function leerArchivoComoDataUrl(archivo) {
   });
 }
 
+function refrescarFechasSemillaVencidas(lista) {
+  const hoy = fechaEnDias(0);
+  let huboCambio = false;
+  const actualizada = lista.map((p) => {
+    const diasSemilla = DIAS_SEMILLA_POR_ID[p.id];
+    if (diasSemilla && p.fechaLimite && p.fechaLimite < hoy) {
+      huboCambio = true;
+      return { ...p, fechaLimite: fechaEnDias(diasSemilla) };
+    }
+    return p;
+  });
+  return { actualizada, huboCambio };
+}
+
 function getLocalProductos() {
   const parsed = safeJsonParse(localStorage.getItem(DEMO_KEY), null);
   if (!Array.isArray(parsed)) {
     localStorage.setItem(DEMO_KEY, JSON.stringify(DATOS_INICIALES));
     return DATOS_INICIALES;
   }
-  return parsed;
+  const { actualizada, huboCambio } = refrescarFechasSemillaVencidas(parsed);
+  if (huboCambio) {
+    localStorage.setItem(DEMO_KEY, JSON.stringify(actualizada));
+  }
+  return actualizada;
 }
 
 export function resetearProductosDemo() {
   localStorage.setItem(DEMO_KEY, JSON.stringify(DATOS_INICIALES));
   return DATOS_INICIALES;
+}
+
+function construirRutaImagenProducto(archivoImagen, fallbackUid = '') {
+  const uid = auth?.currentUser?.uid || fallbackUid || 'anon';
+  const nombreLimpio = String(archivoImagen.name || 'lote.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return `productos/${uid}_${Date.now()}_${nombreLimpio}`;
 }
 
 export async function crearProducto(datos, archivoImagen) {
@@ -168,7 +201,7 @@ export async function crearProducto(datos, archivoImagen) {
   }
 
   if (archivoImagen) {
-    const storageRef = ref(storage, `productos/${Date.now()}_${archivoImagen.name}`);
+    const storageRef = ref(storage, construirRutaImagenProducto(archivoImagen, datos.agricultorId));
     await uploadBytes(storageRef, archivoImagen);
     imagenUrl = await getDownloadURL(storageRef);
   }
@@ -218,7 +251,7 @@ export async function actualizarProducto(id, cambios, archivoImagen = null) {
   };
 
   if (archivoImagen) {
-    const storageRef = ref(storage, `productos/${Date.now()}_${archivoImagen.name}`);
+    const storageRef = ref(storage, construirRutaImagenProducto(archivoImagen, cambios.agricultorId));
     await uploadBytes(storageRef, archivoImagen);
     payload.imagenUrl = await getDownloadURL(storageRef);
   }

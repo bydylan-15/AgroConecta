@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import { PROVINCIAS_RD } from '../../utils/constants';
 import { formatearInputTelefonoRD } from '../../utils/validators';
 import {
@@ -487,7 +487,7 @@ export default function PerfilModal({ abierto, onCerrar }) {
                       required
                       value={passActual}
                       onChange={(e) => setPassActual(e.target.value)}
-                      placeholder={isFirebaseConfigured ? 'Tu contraseña actual' : 'En cuentas demo: demo1234'}
+                      placeholder="Tu contraseña actual"
                       className="w-full border border-slate-300 rounded-xl pl-3.5 pr-10 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-agro-600/30 focus:border-agro-600"
                     />
                     <button

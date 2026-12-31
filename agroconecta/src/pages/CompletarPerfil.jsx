@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { Sprout, Tractor, Store, ArrowRight, AlertCircle, LogOut } from 'lucide-react';
 import { PROVINCIAS_RD } from '../utils/constants';
 import {

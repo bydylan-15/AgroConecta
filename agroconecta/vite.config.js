@@ -36,6 +36,37 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    chunkSizeWarningLimit: 550,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'firebase-firestore',
+              test: /node_modules[\\/]@firebase[\\/]firestore/,
+              priority: 25,
+            },
+            {
+              name: 'firebase-core',
+              test: /node_modules[\\/]@?firebase/,
+              priority: 20,
+            },
+            {
+              name: 'charts-vendor',
+              test: /node_modules[\\/](chart\.js|react-chartjs-2)/,
+              priority: 15,
+            },
+            {
+              name: 'react-vendor',
+              test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)/,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: 'node',
     globals: true,
